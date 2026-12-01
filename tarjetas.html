@@ -214,15 +214,13 @@ a.row:active{opacity:.7}
     </button>
     <button type="button" class="gear" id="gearBtn" aria-label="Opciones" aria-haspopup="true" aria-expanded="false"><span data-icon="gear"></span></button>
     <div class="menu" id="menu" role="menu" hidden>
-      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar tarjetas (Excel, CSV o JSON)</button>
-      <button type="button" role="menuitem" id="mPhotos"><span data-icon="image"></span>Cargar fotos</button>
+      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar Excel</button>
       <button type="button" role="menuitem" id="mExport"><span data-icon="download"></span>Exportar resultados (CSV)</button>
       <hr>
       <button type="button" role="menuitem" id="mReset" class="danger"><span data-icon="undo"></span>Reiniciar decisiones</button>
-      <button type="button" role="menuitem" id="mSample" class="danger"><span data-icon="trash"></span>Volver a los datos de ejemplo</button>
+      <button type="button" role="menuitem" id="mSample" class="danger"><span data-icon="trash"></span>Borrar todo</button>
     </div>
-    <input type="file" id="file" accept=".xlsx,.xls,.csv,.json,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
-    <input type="file" id="photos" accept="image/*" multiple hidden>
+    <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </header>
 
   <main class="main">
@@ -260,30 +258,13 @@ a.row:active{opacity:.7}
   "use strict";
 
   /* =========================================================
-     Datos de ejemplo. Sustitúyelos con ⚙ → Cargar tarjetas.
-     Columnas/campos reconocidos (con o sin acentos):
-       Fotografía (o foto/fotos), Servicio, Lugar, Descripción, Precio,
-       Tiempo, Link, Calificación, Reseñas, Detalles {clave: valor}.
+     Sube un Excel (.xlsx) con ⚙ → Cargar Excel.
+     Columnas reconocidas (con o sin acentos): Fotografía, Servicio, Lugar,
+     Descripción, Precio, Tiempo, Link, Calificación, Reseñas.
      Cualquier otra columna se muestra como un renglón de detalle.
+     Las fotos se toman de las imágenes insertadas en cada fila del Excel
+     (flotantes o "colocadas en la celda"); también se aceptan URLs.
      ========================================================= */
-  var SAMPLE = [
-    { servicio: "Clases de guitarra", lugar: "Coyoacán, CDMX",
-      descripcion: "Profesor con 10 años de experiencia en la enseñanza de guitarra (acústica y eléctrica). Clases personalizadas para principiantes, intermedios y avanzados.",
-      precio: 350, tiempo: "1 hora por sesión", calificacion: 4.9, resenas: 27,
-      detalles: { "Experiencia": "10 años", "Modalidad": "A domicilio o en línea", "Disponibilidad": "Lunes a sábado" },
-      link: "https://ejemplo.com/perfil-1" },
-    { servicio: "Fotografía de eventos", lugar: "Polanco, CDMX",
-      descripcion: "Cobertura de bodas, cumpleaños y eventos corporativos. Entrega de galería editada en 7 días.",
-      precio: 4500, tiempo: "4 horas", calificacion: 4.7, resenas: 58,
-      detalles: { "Experiencia": "6 años", "Modalidad": "Presencial", "Disponibilidad": "Fines de semana" },
-      link: "https://ejemplo.com/perfil-2" },
-    { servicio: "Limpieza de hogar", lugar: "Roma Norte, CDMX",
-      descripcion: "Equipo de dos personas con productos ecológicos. Incluye cocina y baños.",
-      precio: 900, tiempo: "3 horas",
-      detalles: { "Experiencia": "3 años", "Modalidad": "Presencial", "Disponibilidad": "Lunes a viernes" },
-      link: "https://ejemplo.com/perfil-3" }
-  ];
-
   var KEYS = { dec: "tarjetas-decisiones-v2", data: "tarjetas-datos-v2", hist: "tarjetas-historial-v2", hint: "tarjetas-ayuda-v2" };
   var XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
 
@@ -455,7 +436,7 @@ a.row:active{opacity:.7}
     return null;
   }
   function resolvePhoto(ref) {
-    if (/^(https?:|data:|blob:)/i.test(ref)) return ref;
+    if (isUrl(ref)) return ref;
     var k = photoKey(ref);
     return k ? photoMap[k] : ref; // ruta relativa: funciona si la foto está junto a este archivo
   }
@@ -486,7 +467,7 @@ a.row:active{opacity:.7}
 
   (function initData() {
     var saved = lsGet(KEYS.data, null);
-    cards = finalize((Array.isArray(saved) && saved.length ? saved : SAMPLE).map(fromRecord));
+    cards = Array.isArray(saved) ? finalize(saved.map(fromRecord)) : [];
   })();
 
   function persist() { lsSet(KEYS.dec, dec); lsSet(KEYS.hist, hist.slice(-300)); }
@@ -808,8 +789,8 @@ a.row:active{opacity:.7}
     $("btnOk").disabled = $("btnNo").disabled = !rest.length;
     $("btnUndo").disabled = !canUndo();
     if (!cards.length) {
-      stack.appendChild(emptyState("upload", "Sin tarjetas", "Carga tu archivo de Excel, CSV o JSON para empezar.",
-        [{ icon: "upload", label: "Cargar tarjetas", primary: true, fn: function () { $("file").click(); } }]));
+      stack.appendChild(emptyState("upload", "Sin tarjetas", "Sube tu archivo de Excel (.xlsx) para empezar. Las fotos insertadas en cada fila se cargan automáticamente.",
+        [{ icon: "upload", label: "Cargar Excel", primary: true, fn: function () { $("file").click(); } }]));
       return;
     }
     if (!rest.length) {
@@ -971,20 +952,141 @@ a.row:active{opacity:.7}
   function readText(f) { return f.text ? f.text() : new Response(f).text(); }
   function readBuf(f) { return f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer(); }
 
+  /* Filas de la hoja con su número real de fila (0 = fila 1 de Excel). */
+  function sheetRows(ws) {
+    var out = [];
+    if (!ws || !ws["!ref"]) return out;
+    var rg = XLSX.utils.decode_range(ws["!ref"]);
+    for (var R = rg.s.r; R <= rg.e.r; R++) {
+      var cells = [];
+      for (var C = rg.s.c; C <= rg.e.c; C++) {
+        var cell = ws[XLSX.utils.encode_cell({ r: R, c: C })];
+        // Las celdas con imagen "en la celda" vienen como error (#VALUE!): se ignoran como texto.
+        cells.push(!cell || cell.t === "e" ? "" : cell.t === "d" ? (cell.w || String(cell.v)) : cell.v);
+      }
+      out.push({ R: R, cells: cells });
+    }
+    return out;
+  }
+
   function rowsToCards(rows) {
     var hi = rows.findIndex(function (r) {
-      return r.some(function (cell) { return FIELD[norm(cell)] === "servicio"; });
+      return r.cells.some(function (cell) { return FIELD[norm(cell)] === "servicio"; });
     });
     if (hi < 0) hi = 0;
-    var headers = rows[hi] || [];
+    var headers = rows[hi] ? rows[hi].cells : [];
     var out = [];
     rows.slice(hi + 1).forEach(function (r) {
-      if (!r.some(function (v) { return !blank(v); })) return;
+      if (!r.cells.some(function (v) { return !blank(v); })) return;
       var rec = {};
-      r.forEach(function (v, j) { rec[blank(headers[j]) ? "Columna " + (j + 1) : String(headers[j]).trim()] = v; });
-      out.push(fromRecord(rec));
+      r.cells.forEach(function (v, j) { rec[blank(headers[j]) ? "Columna " + (j + 1) : String(headers[j]).trim()] = v; });
+      var c = fromRecord(rec);
+      if (!valid(c)) return;
+      c._row = r.R;
+      out.push(c);
     });
-    return out.filter(valid);
+    return out;
+  }
+
+  /* ---------- Imágenes incrustadas en el .xlsx ---------- */
+  var RNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  var MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
+
+  function extractImages(buf, sheetIndex) {
+    var zip = XLSX.CFB.read(new Uint8Array(buf), { type: "array" });
+    var index = {};
+    zip.FullPaths.forEach(function (fp, i) {
+      var k = fp.replace(/^[^/]*\//, "").toLowerCase(); // quita "Root Entry/"
+      index[k] = zip.FileIndex[i];
+    });
+    function get(p) { var e = index[String(p).replace(/^\/+/, "").toLowerCase()]; return e && e.content && e.content.length ? e.content : null; }
+    function xml(p) {
+      var c = get(p);
+      if (!c) return null;
+      var txt = new TextDecoder("utf-8").decode(c instanceof Uint8Array ? c : new Uint8Array(c));
+      return new DOMParser().parseFromString(txt, "application/xml");
+    }
+    function tags(node, name) { return node ? Array.prototype.slice.call(node.getElementsByTagNameNS("*", name)) : []; }
+    function rid(node, attr) { return node.getAttributeNS(RNS, attr) || node.getAttribute("r:" + attr); }
+    function resolve(dir, t) {
+      if (t.charAt(0) === "/") return t.slice(1);
+      var out = [];
+      (dir + t).split("/").forEach(function (seg) { if (seg === "..") out.pop(); else if (seg && seg !== ".") out.push(seg); });
+      return out.join("/");
+    }
+    function rels(part) {
+      var dir = part.replace(/[^/]*$/, ""), m = {};
+      tags(xml(dir + "_rels/" + part.slice(dir.length) + ".rels"), "Relationship").forEach(function (r) {
+        m[r.getAttribute("Id")] = resolve(dir, r.getAttribute("Target"));
+      });
+      return m;
+    }
+
+    var byRow = {};
+    function add(row, col, path) { (byRow[row] = byRow[row] || []).push({ col: col, path: path }); }
+
+    var wbRels = rels("xl/workbook.xml");
+    var sheetEl = tags(xml("xl/workbook.xml"), "sheet")[sheetIndex];
+    var sheetPath = sheetEl && wbRels[rid(sheetEl, "id")];
+    if (!sheetPath) return {};
+    var sdoc = xml(sheetPath), sRels = rels(sheetPath);
+
+    // 1) Imágenes flotantes (Insertar → Imagen) ancladas a una celda.
+    tags(sdoc, "drawing").forEach(function (d) {
+      var dp = sRels[rid(d, "id")];
+      if (!dp) return;
+      var dRels = rels(dp), ddoc = xml(dp);
+      tags(ddoc, "twoCellAnchor").concat(tags(ddoc, "oneCellAnchor")).forEach(function (a) {
+        var from = tags(a, "from")[0];
+        if (!from) return;
+        var row = +tags(from, "row")[0].textContent, col = +tags(from, "col")[0].textContent;
+        tags(a, "blip").forEach(function (b) { var p = dRels[rid(b, "embed")]; if (p) add(row, col, p); });
+      });
+    });
+
+    // 2) Imágenes "colocadas en la celda" (Excel 365).
+    var vmCells = tags(sdoc, "c").filter(function (c) { return c.getAttribute("vm"); });
+    if (vmCells.length && get("xl/richData/rdrichvalue.xml")) {
+      var relPart = "xl/richData/richValueRel.xml", relMap = rels(relPart);
+      var relList = tags(xml(relPart), "rel").map(function (r) { return relMap[rid(r, "id")]; });
+      var structs = tags(xml("xl/richData/rdrichvaluestructure.xml"), "s").map(function (s) {
+        return tags(s, "k").map(function (k) { return k.getAttribute("n"); });
+      });
+      var rvs = tags(xml("xl/richData/rdrichvalue.xml"), "rv").map(function (rv) {
+        var keys = structs[+rv.getAttribute("s")] || [], i = keys.indexOf("_rvRel:LocalImageIdentifier");
+        var v = i >= 0 ? tags(rv, "v")[i] : null;
+        return v ? +v.textContent : null;
+      });
+      var vmMap = null, md = xml("xl/metadata.xml");
+      if (md) {
+        var fm = tags(md, "futureMetadata").filter(function (f) { return f.getAttribute("name") === "XLRICHVALUE"; })[0];
+        var fmBk = fm ? tags(fm, "bk").map(function (b) { var r = tags(b, "rvb")[0]; return r ? +r.getAttribute("i") : null; }) : [];
+        var vmBlock = tags(md, "valueMetadata")[0];
+        if (vmBlock) vmMap = Array.prototype.slice.call(vmBlock.children).map(function (bk) {
+          var rc = tags(bk, "rc")[0];
+          return rc ? fmBk[+rc.getAttribute("v")] : null;
+        });
+      }
+      vmCells.forEach(function (c) {
+        var vm = +c.getAttribute("vm");
+        var rvIdx = vmMap && vmMap[vm - 1] != null ? vmMap[vm - 1] : vm - 1;
+        var path = relList[rvs[rvIdx]];
+        if (!path) return;
+        var ref = XLSX.utils.decode_cell(c.getAttribute("r"));
+        add(ref.r, ref.c, path);
+      });
+    }
+
+    // Blobs por fila, ordenados de izquierda a derecha.
+    var result = {};
+    Object.keys(byRow).forEach(function (row) {
+      byRow[row].sort(function (a, b) { return a.col - b.col; }).forEach(function (it) {
+        var ext = (it.path.split(".").pop() || "").toLowerCase(), bytes = get(it.path);
+        if (!MIME[ext] || !bytes) return; // EMF/WMF u otros formatos no se pueden mostrar
+        (result[row] = result[row] || []).push(new Blob([bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)], { type: MIME[ext] }));
+      });
+    });
+    return result;
   }
 
   function parseFile(f) {
@@ -995,63 +1097,86 @@ a.row:active{opacity:.7}
         try { data = JSON.parse(txt); } catch (e) { throw new Error("El archivo JSON no es válido."); }
         if (!Array.isArray(data)) data = data && (data.tarjetas || data.cards || data.data);
         if (!Array.isArray(data)) throw new Error("El JSON debe ser una lista de tarjetas.");
-        return data.map(fromRecord).filter(valid);
+        return { cards: data.map(fromRecord).filter(valid), images: {} };
       });
     }
-    return ensureXLSX().then(function () {
-      return /\.csv$/.test(name) ? readText(f).then(function (t) { return XLSX.read(t, { type: "string" }); })
-                                 : readBuf(f).then(function (b) { return XLSX.read(b, { type: "array" }); });
-    }).then(function (wb) {
+    var buf;
+    return ensureXLSX().then(function () { return readBuf(f); }).then(function (b) {
+      buf = b;
+      var wb;
+      try { wb = XLSX.read(buf, { type: "array" }); } catch (e) { throw new Error("No se pudo leer el archivo. Asegúrate de que sea un Excel (.xlsx)."); }
       for (var i = 0; i < wb.SheetNames.length; i++) {
-        var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]], { header: 1, defval: "", raw: true });
-        var got = rowsToCards(rows);
-        if (got.length) return got;
+        var got = rowsToCards(sheetRows(wb.Sheets[wb.SheetNames[i]]));
+        if (got.length) {
+          var images = {};
+          try { images = extractImages(buf, i); } catch (e) { console.warn("No se pudieron leer las imágenes del Excel", e); }
+          return { cards: got, images: images };
+        }
       }
-      return [];
+      return { cards: [], images: {} };
     });
   }
+
+  function clearPhotos() {
+    Object.keys(photoMap).forEach(function (k) { URL.revokeObjectURL(photoMap[k]); });
+    photoMap = {};
+    return idb.clear().catch(function () {});
+  }
+
+  function isUrl(ref) { return /^(https?:|data:|blob:)/i.test(ref) || /^\/\//.test(ref); }
 
   $("file").addEventListener("change", function () {
     var f = this.files && this.files[0];
     this.value = "";
     if (!f) return;
-    toast("Leyendo " + f.name + "…", false, 8000);
-    parseFile(f).then(function (list) {
-      if (!list.length) throw new Error("No encontré tarjetas. Revisa que haya una columna «Servicio» con datos.");
-      cards = finalize(list);
+    toast("Leyendo " + f.name + "…", false, 20000);
+    var result, withPhoto = 0;
+    parseFile(f).then(function (res) {
+      result = res;
+      if (!res.cards.length) throw new Error("No encontré tarjetas. Revisa que haya una columna «Servicio» con datos.");
+      return clearPhotos();
+    }).then(function () {
+      var tag = hash(f.name + f.size + Date.now());
+      // Procesa las fotos de cada fila una por una (reduce su tamaño y las guarda en el navegador).
+      return result.cards.reduce(function (p, c, ci) {
+        return p.then(function () {
+          var blobs = result.images[c._row] || [];
+          var keys = [];
+          var urls = (c.fotos || []).filter(isUrl);
+          return blobs.reduce(function (q, blob, bi) {
+            return q.then(function () {
+              return shrink(blob).catch(function () { return blob; }).then(function (small) {
+                var key = "x" + tag + "-" + ci + "-" + bi;
+                setPhoto(key, small);
+                keys.push(key);
+                return idb.put(key, small).catch(function () {});
+              });
+            });
+          }, Promise.resolve()).then(function () {
+            c.fotos = keys.concat(urls);
+            if (!c.fotos.length) delete c.fotos; else withPhoto++;
+            delete c._row;
+          });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      cards = finalize(result.cards);
       var saved = lsSet(KEYS.data, cards);
       front = null;
       view = "pend";
       render();
-      var withPhoto = cards.filter(function (c) { return (c.fotos || []).length; }).length;
-      var msg = cards.length + " tarjetas cargadas";
-      if (withPhoto) msg += ". Si las fotos no aparecen, usa ⚙ → Cargar fotos";
-      if (!saved) msg += " (demasiado grande para guardarse en este navegador)";
-      toast(msg, false, 4500);
-    }).catch(function (err) { toast(err.message || "No se pudo leer el archivo.", true, 4500); });
+      var msg = cards.length + " tarjeta(s) cargada(s) · " + withPhoto + " con foto";
+      if (!saved) msg += " (no se pudo guardar en este navegador)";
+      toast(msg, false, 4000);
+      showHint(4200);
+    }).catch(function (err) { toast(err.message || "No se pudo leer el archivo.", true, 5000); });
   });
 
-  $("photos").addEventListener("change", function () {
-    var files = Array.prototype.slice.call(this.files || []);
-    this.value = "";
-    if (!files.length) return;
-    toast("Procesando " + files.length + " foto(s)…", false, 15000);
-    var ok = 0;
-    files.reduce(function (p, f) {
-      return p.then(function () {
-        return shrink(f).then(function (blob) {
-          var key = f.name.toLowerCase();
-          setPhoto(key, blob);
-          ok++;
-          return idb.put(key, blob).catch(function () {});
-        }).catch(function () {});
-      });
-    }, Promise.resolve()).then(function () {
-      var matched = cards.filter(function (c) { return (c.fotos || []).some(function (r) { return photoKey(r); }); }).length;
-      render();
-      toast(ok + " foto(s) cargadas · " + matched + " tarjeta(s) con foto", false, 4000);
-    });
-  });
+  function showHint(delay) {
+    if (lsGet(KEYS.hint, false)) return;
+    lsSet(KEYS.hint, true);
+    setTimeout(function () { toast("Desliza la foto → para aceptar o ← para descartar. Desliza hacia arriba para ver más.", false, 5500); }, delay || 600);
+  }
 
   /* ---------- Exportar ---------- */
   function exportCSV() {
@@ -1082,7 +1207,6 @@ a.row:active{opacity:.7}
   gear.addEventListener("click", function (e) { e.stopPropagation(); setMenu(menu.hidden); });
   document.addEventListener("click", function (e) { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
   $("mLoad").addEventListener("click", function () { setMenu(false); $("file").click(); });
-  $("mPhotos").addEventListener("click", function () { setMenu(false); $("photos").click(); });
   $("mExport").addEventListener("click", function () { setMenu(false); exportCSV(); });
   $("mReset").addEventListener("click", function () {
     setMenu(false);
@@ -1092,13 +1216,13 @@ a.row:active{opacity:.7}
   });
   $("mSample").addEventListener("click", function () {
     setMenu(false);
-    if (!confirm("¿Quitar las tarjetas y fotos cargadas y volver a los datos de ejemplo?")) return;
+    if (!confirm("¿Borrar las tarjetas, fotos y decisiones guardadas en este navegador?")) return;
     lsDel(KEYS.data);
-    Object.keys(photoMap).forEach(function (k) { URL.revokeObjectURL(photoMap[k]); });
-    photoMap = {};
-    idb.clear().catch(function () {});
-    cards = finalize(SAMPLE.map(fromRecord));
+    dec = {}; hist = []; persist();
+    clearPhotos();
+    cards = [];
     front = null; view = "pend"; render();
+    toast("Se borró todo");
   });
 
   /* ---------- Controles ---------- */
@@ -1126,10 +1250,7 @@ a.row:active{opacity:.7}
     keys.forEach(function (k) { setPhoto(k, all[k]); });
     if (!busy) render();
   }).catch(function () {});
-  if (!lsGet(KEYS.hint, false)) {
-    setTimeout(function () { toast("Desliza la foto → para aceptar o ← para descartar. Desliza hacia arriba para ver más.", false, 5500); }, 600);
-    lsSet(KEYS.hint, true);
-  }
+  if (cards.length) showHint();
 })();
 </script>
 </body>
