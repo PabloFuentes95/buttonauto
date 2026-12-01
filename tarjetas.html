@@ -214,13 +214,13 @@ a.row:active{opacity:.7}
     </button>
     <button type="button" class="gear" id="gearBtn" aria-label="Opciones" aria-haspopup="true" aria-expanded="false"><span data-icon="gear"></span></button>
     <div class="menu" id="menu" role="menu" hidden>
-      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar Excel o JSON</button>
+      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar Excel, JSON o ZIP</button>
       <button type="button" role="menuitem" id="mExport"><span data-icon="download"></span>Exportar resultados (CSV)</button>
       <hr>
       <button type="button" role="menuitem" id="mReset" class="danger"><span data-icon="undo"></span>Reiniciar decisiones</button>
       <button type="button" role="menuitem" id="mSample" class="danger"><span data-icon="trash"></span>Borrar todo</button>
     </div>
-    <input type="file" id="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <input type="file" id="file" accept=".xlsx,.json,.zip,application/json,application/zip,application/x-zip-compressed,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </header>
 
   <main class="main">
@@ -258,9 +258,11 @@ a.row:active{opacity:.7}
   "use strict";
 
   /* =========================================================
-     Sube un Excel (.xlsx) o un JSON con ⚙ → Cargar Excel o JSON.
+     Sube un Excel (.xlsx), un JSON o un ZIP con ⚙ → Cargar Excel, JSON o ZIP.
      JSON: lista de objetos {id, foto|fotos, servicio, lugar, descripcion,
      precio, tiempo, link, ...}; la foto puede ser una URL o data:image/...;base64.
+     ZIP: un .json (o .xlsx) más las fotos; "foto": "fotos/123.jpg" se busca
+     dentro del ZIP por ruta o por nombre de archivo.
      Columnas reconocidas (con o sin acentos): Fotografía, Servicio, Lugar,
      Descripción, Precio, Tiempo, Link, Calificación, Reseñas.
      Cualquier otra columna se muestra como un renglón de detalle.
@@ -792,7 +794,7 @@ a.row:active{opacity:.7}
     $("btnOk").disabled = $("btnNo").disabled = !rest.length;
     $("btnUndo").disabled = !canUndo();
     if (!cards.length) {
-      stack.appendChild(emptyState("upload", "Sin tarjetas", "Sube tu archivo de Excel (.xlsx) o JSON para empezar. Las fotos que incluya se cargan automáticamente.",
+      stack.appendChild(emptyState("upload", "Sin tarjetas", "Sube tu archivo de Excel (.xlsx), JSON o ZIP para empezar. Las fotos que incluya se cargan automáticamente.",
         [{ icon: "upload", label: "Cargar archivo", primary: true, fn: function () { $("file").click(); } }]));
       return;
     }
@@ -996,14 +998,29 @@ a.row:active{opacity:.7}
   var RNS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   var MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp" };
 
-  function extractImages(buf, sheetIndex) {
+  /* Abre un .zip (o .xlsx) y devuelve {paths, get(ruta) → Uint8Array}. */
+  function openZip(buf) {
     var zip = XLSX.CFB.read(new Uint8Array(buf), { type: "array" });
-    var index = {};
+    var index = {}, paths = [];
     zip.FullPaths.forEach(function (fp, i) {
-      var k = fp.replace(/^[^/]*\//, "").toLowerCase(); // quita "Root Entry/"
-      index[k] = zip.FileIndex[i];
+      var e = zip.FileIndex[i];
+      if (!e || !e.content || !e.content.length) return;
+      var k = fp.replace(/^[^/]*\//, ""); // quita "Root Entry/"
+      if (/(^|\/)(__MACOSX\/|\.)/.test(k)) return; // archivos ocultos de macOS
+      index[k.toLowerCase()] = e;
+      paths.push(k);
     });
-    function get(p) { var e = index[String(p).replace(/^\/+/, "").toLowerCase()]; return e && e.content && e.content.length ? e.content : null; }
+    return {
+      paths: paths,
+      get: function (p) {
+        var e = index[String(p).replace(/\\/g, "/").replace(/^(\.\/|\/)+/, "").toLowerCase()];
+        return e ? (e.content instanceof Uint8Array ? e.content : new Uint8Array(e.content)) : null;
+      }
+    };
+  }
+
+  function extractImages(buf, sheetIndex) {
+    var get = openZip(buf).get;
     function xml(p) {
       var c = get(p);
       if (!c) return null;
@@ -1093,16 +1110,63 @@ a.row:active{opacity:.7}
     return result;
   }
 
+  function jsonToCards(txt) {
+    var data;
+    try { data = JSON.parse(String(txt).replace(/^\ufeff/, "")); } catch (e) { throw new Error("El archivo JSON no es válido."); }
+    if (!Array.isArray(data)) data = data && (data.tarjetas || data.cards || data.data);
+    if (!Array.isArray(data)) throw new Error("El JSON debe ser una lista de tarjetas.");
+    return data.map(fromRecord).filter(valid);
+  }
+
+  /* ZIP con un .json (o .xlsx) y una carpeta de fotos referenciadas por ruta o nombre. */
+  function parseZip(f) {
+    return ensureXLSX().then(function () { return readBuf(f); }).then(function (buf) {
+      var z;
+      try { z = openZip(buf); } catch (e) { throw new Error("No se pudo abrir el ZIP."); }
+      var jsonPath = z.paths.filter(function (p) { return /\.json$/i.test(p); }).sort(function (a, b) { return a.split("/").length - b.split("/").length; })[0];
+      var xlsxPath = z.paths.filter(function (p) { return /\.xlsx$/i.test(p); })[0];
+      if (!jsonPath && !xlsxPath) throw new Error("El ZIP no contiene un archivo .json ni .xlsx con las tarjetas.");
+      var base = (jsonPath || xlsxPath).replace(/[^/]*$/, "");
+      var byName = {};
+      z.paths.forEach(function (p) {
+        var ext = (p.split(".").pop() || "").toLowerCase();
+        if (MIME[ext]) byName[p.split("/").pop().toLowerCase()] = p;
+      });
+      function findImage(ref) {
+        ref = String(ref).replace(/\\/g, "/").replace(/^\.\//, "");
+        var tries = [base + ref, ref], name = ref.split("/").pop().toLowerCase();
+        if (byName[name]) tries.push(byName[name]);
+        for (var i = 0; i < tries.length; i++) {
+          var bytes = z.get(tries[i]);
+          var ext = (tries[i].split(".").pop() || "").toLowerCase();
+          if (bytes) return new Blob([bytes], { type: MIME[ext] || "image/jpeg" });
+        }
+        return null;
+      }
+      var inner = jsonPath
+        ? Promise.resolve({ cards: jsonToCards(new TextDecoder("utf-8").decode(z.get(jsonPath))), images: {} })
+        : parseFile(new File([z.get(xlsxPath)], xlsxPath.split("/").pop()));
+      return inner.then(function (res) {
+        res.cards.forEach(function (c) {
+          var blobs = [];
+          c.fotos = (c.fotos || []).filter(function (ref) {
+            if (isUrl(ref)) return true;
+            var b = findImage(ref);
+            if (b) blobs.push(b);
+            return false;
+          });
+          if (blobs.length) c._blobs = blobs;
+        });
+        return res;
+      });
+    });
+  }
+
   function parseFile(f) {
     var name = (f.name || "").toLowerCase();
+    if (/\.zip$/.test(name) || /zip/.test(f.type)) return parseZip(f);
     if (/\.json$/.test(name) || /json/.test(f.type)) {
-      return readText(f).then(function (txt) {
-        var data;
-        try { data = JSON.parse(txt); } catch (e) { throw new Error("El archivo JSON no es válido."); }
-        if (!Array.isArray(data)) data = data && (data.tarjetas || data.cards || data.data);
-        if (!Array.isArray(data)) throw new Error("El JSON debe ser una lista de tarjetas.");
-        return { cards: data.map(fromRecord).filter(valid), images: {} };
-      });
+      return readText(f).then(function (txt) { return { cards: jsonToCards(txt), images: {} }; });
     }
     var buf;
     return ensureXLSX().then(function () { return readBuf(f); }).then(function (b) {
@@ -1157,7 +1221,7 @@ a.row:active{opacity:.7}
         return p.then(function () {
           var refs = (c.fotos || []).filter(isUrl);
           // Las fotos incrustadas como data:image/... se pasan a archivos guardados en el navegador.
-          var blobs = (result.images[c._row] || []).concat(refs.filter(isDataUrl).map(dataUrlToBlob).filter(Boolean));
+          var blobs = (result.images[c._row] || []).concat(c._blobs || [], refs.filter(isDataUrl).map(dataUrlToBlob).filter(Boolean));
           var keys = [];
           var urls = refs.filter(function (r) { return !isDataUrl(r); });
           return blobs.reduce(function (q, blob, bi) {
@@ -1173,6 +1237,7 @@ a.row:active{opacity:.7}
             c.fotos = keys.concat(urls);
             if (!c.fotos.length) delete c.fotos; else withPhoto++;
             delete c._row;
+            delete c._blobs;
           });
         });
       }, Promise.resolve());
