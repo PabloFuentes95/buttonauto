@@ -84,9 +84,17 @@ svg{display:block}
 .card.back{transform:translateY(12px) scale(.95);opacity:.7;pointer-events:none;transition:transform .3s,opacity .3s}
 .scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .scroller::-webkit-scrollbar{display:none}
-.photo{position:sticky;top:0;height:60%;min-height:240px;overflow:hidden;touch-action:pan-y;cursor:grab;z-index:0}
-.photo:active{cursor:grabbing}
-.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none;opacity:0;transition:opacity .25s}
+.photo{position:sticky;top:0;height:58%;min-height:240px;overflow:hidden;z-index:0;transition:height .38s cubic-bezier(.2,.8,.2,1)}
+.card.expanded .photo{height:calc(100% - 92px)}
+.card.expanded .scroller{overflow-y:hidden}
+.track{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;cursor:grab}
+.track::-webkit-scrollbar{display:none}
+.slide{position:relative;flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;overflow:hidden}
+.slide::before{content:"";position:absolute;inset:-40px;background:var(--bg) center/cover no-repeat;filter:blur(28px) brightness(.7);opacity:0;transition:opacity .35s}
+.card.expanded .slide::before{opacity:1}
+.slide img{position:relative;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s;-webkit-user-drag:none;user-select:none;pointer-events:none}
+.slide.ready img{opacity:1}
+.card.expanded .slide img{object-fit:contain}
 .photo .initial{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-family:var(--head);font-size:96px;font-weight:700;text-shadow:0 6px 24px rgba(0,0,0,.18)}
 .photo .scrim{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 22%,transparent 66%,rgba(0,0,0,.30))}
 .handle{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.92);z-index:2;pointer-events:none}
@@ -104,9 +112,29 @@ svg{display:block}
 
 .sheet{position:relative;z-index:1;touch-action:pan-y;margin-top:-30px;min-height:calc(40% + 30px);background:var(--sheet);
   -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-radius:28px 28px 0 0;padding:12px 22px 22px;box-shadow:0 -10px 26px rgba(0,0,0,.07)}
-.grip{width:46px;height:5px;border-radius:3px;background:var(--grip);margin:0 auto 14px}
+.grip{display:block;position:relative;width:100%;height:24px;margin:-10px 0 4px;padding:0;background:none;border:none;cursor:pointer}
+.grip::after{content:"";position:absolute;left:50%;top:9px;transform:translateX(-50%);width:46px;height:5px;border-radius:3px;background:var(--grip);transition:width .2s}
+.grip:hover::after{width:60px}
+.head-row{display:flex;align-items:flex-start;gap:12px}
+.head-txt{flex:1;min-width:0}
+.subline{margin-top:4px;font-size:13.5px;color:var(--muted);font-weight:500}
+.wa-fab{flex-shrink:0;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#25d366;color:#fff;box-shadow:0 8px 20px rgba(37,211,102,.35);text-decoration:none;transition:transform .15s}
+.wa-fab:active{transform:scale(.92)}
+.wa-fab svg{width:27px;height:27px}
+.places{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.place{display:inline-flex;align-items:center;gap:5px;padding:6px 11px 6px 9px;border-radius:999px;border:1px solid var(--line);font-size:13.5px;font-weight:500;background:var(--card)}
+.place svg{width:15px;height:15px;color:var(--accent);flex-shrink:0}
+.cta{display:flex;gap:10px;margin:0 0 14px}
+.cta .btn{flex:1;justify-content:center;text-decoration:none;padding:13px 16px;font-size:15px}
+.btn.wa{background:#25d366;color:#fff;box-shadow:0 8px 20px rgba(37,211,102,.28)}
+.btn.ghost{background:var(--chip-time);color:var(--ink)}
+.btn.ghost svg{color:var(--accent)}
+a.row.wa-row .ico2{color:#25d366}
+a.row.wa-row .v{color:#128c4a}
+.count-pill{justify-self:end;margin-right:4px;padding:2px 9px;border-radius:999px;background:var(--ico-bg);color:var(--accent);font-size:13px;font-weight:700}
+.ads > summary.sec-head{grid-template-columns:24px 1fr auto 24px}
 .title{margin:0;font-family:var(--head);font-size:clamp(23px,6.6vw,30px);font-weight:700;line-height:1.15;letter-spacing:-.4px;overflow-wrap:anywhere}
-.loc{display:flex;align-items:center;gap:8px;font-size:16px;margin-top:6px}
+.loc{display:none;align-items:center;gap:8px;font-size:16px;margin-top:6px}
 .loc svg{width:19px;height:19px;flex-shrink:0}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 14px}
 .chip{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;font-size:14.5px;white-space:nowrap;max-width:100%}
@@ -140,6 +168,13 @@ a.row:active{opacity:.7}
 .ads:not([open]) > summary .chev{transform:rotate(180deg)}
 .ad{margin-left:38px;padding:12px 0;border-top:1px solid var(--line)}
 .ad:first-of-type{margin-top:10px}
+.ad-top{display:flex;align-items:flex-start;gap:8px}
+.ad-top h4{flex:1}
+.ad-top .badge{margin:1px 0 0;flex-shrink:0}
+.ad-thumbs{display:flex;gap:6px;margin-top:8px}
+.ad-th{position:relative;width:58px;height:58px;border-radius:12px;overflow:hidden;border:none;padding:0;background:var(--chip-time);cursor:pointer;flex-shrink:0}
+.ad-th img{width:100%;height:100%;object-fit:cover;display:block}
+.ad-th .more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.5);color:#fff;font-weight:700;font-size:14px}
 .ad h4{margin:0;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
 .ad p{margin:6px 0;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
 .ad-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:13.5px;color:var(--muted)}
@@ -200,14 +235,21 @@ a.row:active{opacity:.7}
 .detail .bar .btn.primary{background:linear-gradient(135deg,var(--accent2),var(--accent))}
 .xbtn{position:absolute;top:12px;right:12px;z-index:6;width:40px;height:40px;border-radius:50%;border:none;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;cursor:pointer}
 .xbtn svg{width:20px;height:20px}
-.lightbox{background:rgba(0,0,0,.94);padding:16px;touch-action:none}
-.lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:12px;user-select:none;-webkit-user-drag:none}
-.lightbox .xbtn{top:calc(14px + env(safe-area-inset-top));right:14px;background:rgba(255,255,255,.18)}
-.lightbox .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:none;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;cursor:pointer}
+.lightbox{background:#000;padding:0;overscroll-behavior:contain}
+body.lb-open{touch-action:none}
+.lb-track{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.lb-track::-webkit-scrollbar{display:none}
+.lb-slide{flex:0 0 100%;width:100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;overflow:hidden}
+.lb-slide img{width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;pointer-events:none;transition:transform .2s}
+.lightbox.fill .lb-slide img{object-fit:cover}
+.lightbox .xbtn{top:calc(12px + env(safe-area-inset-top));right:12px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.lightbox .nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;display:grid;place-items:center;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .lightbox .nav svg{width:22px;height:22px}
 .lightbox .prev{left:12px}.lightbox .next{right:12px}
-.lightbox .count{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:14px;opacity:.8}
-
+@media (hover:none){.lightbox .nav{display:none}}
+.lightbox .count{position:absolute;top:calc(20px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+.lightbox .count:empty{display:none}
+.ib.wa{background:#25d366;color:#fff}
 .toast{position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:60;max-width:calc(100% - 32px);width:max-content;
   background:#1c1b22;color:#fff;padding:12px 16px;border-radius:14px;font-size:14px;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -231,13 +273,13 @@ a.row:active{opacity:.7}
     </button>
     <button type="button" class="gear" id="gearBtn" aria-label="Opciones" aria-haspopup="true" aria-expanded="false"><span data-icon="gear"></span></button>
     <div class="menu" id="menu" role="menu" hidden>
-      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar Excel, JSON o ZIP (base de anunciantes)</button>
+      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Importar base (.zip)</button>
       <button type="button" role="menuitem" id="mExport"><span data-icon="download"></span>Exportar resultados (CSV)</button>
       <hr>
       <button type="button" role="menuitem" id="mReset" class="danger"><span data-icon="undo"></span>Reiniciar decisiones</button>
       <button type="button" role="menuitem" id="mSample" class="danger"><span data-icon="trash"></span>Borrar todo</button>
     </div>
-    <input type="file" id="file" accept=".xlsx,.json,.zip,application/json,application/zip,application/x-zip-compressed,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
   </header>
 
   <main class="main">
@@ -261,7 +303,7 @@ a.row:active{opacity:.7}
 </div>
 
 <div class="overlay lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Foto completa">
-  <img id="lbImg" alt="">
+  <div class="lb-track" id="lbTrack"></div>
   <button type="button" class="nav prev" id="lbPrev" aria-label="Foto anterior"><span data-icon="left"></span></button>
   <button type="button" class="nav next" id="lbNext" aria-label="Foto siguiente"><span data-icon="right"></span></button>
   <div class="count" id="lbCount"></div>
@@ -286,7 +328,7 @@ a.row:active{opacity:.7}
      Las fotos se toman de las imágenes insertadas en cada fila del Excel
      (flotantes o "colocadas en la celda"); también se aceptan URLs.
      ========================================================= */
-  var KEYS = { dec: "tarjetas-decisiones-v2", data: "tarjetas-datos-v2", hist: "tarjetas-historial-v2", hint: "tarjetas-ayuda-v2" };
+  var KEYS = { dec: "tarjetas-decisiones-v2", data: "tarjetas-datos-v2", hist: "tarjetas-historial-v2", hint: "tarjetas-ayuda-v3" };
   var XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
 
   /* ---------- Iconos ---------- */
@@ -317,6 +359,7 @@ a.row:active{opacity:.7}
     swap: "M7 7.5h12l-3.5-3.5M17 16.5H5l3.5 3.5",
     check: "M5 12.5l4.5 4.5L19 7.5",
     phone: "M6.6 3.5h3l1.5 4-2 1.3a11 11 0 0 0 6.1 6.1l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z",
+    whatsapp: "M12 3.2a8.8 8.8 0 0 0-7.6 13.2L3.2 20.8l4.5-1.2A8.8 8.8 0 1 0 12 3.2zM9.1 7.9c.3 0 .5 0 .7.5l.8 1.9c.1.2 0 .4-.1.6l-.6.7c.6 1.2 1.6 2.2 2.8 2.8l.7-.6c.2-.2.4-.2.6-.1l1.9.8c.4.2.5.4.5.7 0 1.3-1.1 2.2-2.3 2.1A7.7 7.7 0 0 1 7.2 10c0-1.2.8-2.1 1.9-2.1z",
     megaphone: "M3.5 10v4h3l7 4.5v-13l-7 4.5h-3zM17 9a4 4 0 0 1 0 6M8 14.5l1.2 5h2.6l-1-4.2"
   };
   var FILLED = { star: 1 };
@@ -407,6 +450,7 @@ a.row:active{opacity:.7}
         if (Array.isArray(v)) c.anuncios = v.filter(function (x) { return x && typeof x === "object"; }).map(function (x) {
           var o = {};
           ["id", "titulo", "lugar", "descripcion", "precio", "tiempo", "link", "fuenteDescripcion"].forEach(function (k) { if (!blank(x[k])) o[k] = String(x[k]).trim(); });
+          if (Array.isArray(x.fotoIdx)) o.fotoIdx = x.fotoIdx.filter(function (i) { return typeof i === "number" && i >= 0; });
           return o;
         });
         return;
@@ -531,9 +575,27 @@ a.row:active{opacity:.7}
   /* ---------- Tarjeta ---------- */
   function isProfile(c) { return !!(c.telefono || (c.lugares && c.lugares.length) || (c.anuncios && c.anuncios.length)); }
   function priceText(v) { return blank(v) ? "" : money(v); }
+  function telDigits(tel) { var d = String(tel || "").replace(/\D/g, ""); if (d.length === 10) d = "52" + d; return d; }
+  function waLink(tel) { var d = telDigits(tel); return d.length >= 11 ? "https://wa.me/" + d : null; }
+  function telPretty(tel) {
+    var d = telDigits(tel);
+    if (d.length === 12 && d.indexOf("52") === 0) return "+52 " + d.slice(2, 4) + " " + d.slice(4, 8) + " " + d.slice(8);
+    return String(tel);
+  }
+  function waAnchor(c, cls, label) {
+    var a = el("a", cls);
+    a.href = waLink(c.telefono);
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.setAttribute("aria-label", "Escribir por WhatsApp al " + c.telefono);
+    a.innerHTML = svg("whatsapp");
+    if (label) a.appendChild(el("span", null, label));
+    return a;
+  }
 
   function buildCard(c, interactive) {
     var photos = (c.fotos || []).map(resolvePhoto);
+    var n = photos.length;
     var idx = 0;
     var profile = isProfile(c);
     var card = el("article", "card");
@@ -541,75 +603,138 @@ a.row:active{opacity:.7}
     var scroller = el("div", "scroller");
     card.appendChild(scroller);
 
-    // ---- Galería (deslizar = cambiar foto; nunca decide) ----
+    /* ---------- Carrusel de fotos ---------- */
     var photo = el("div", "photo");
     photo.style.background = gradFor(c.id);
     photo.tabIndex = 0;
     photo.setAttribute("role", "group");
-    photo.setAttribute("aria-roledescription", "galería");
-    photo.setAttribute("aria-label", "Galería de fotos" + (photos.length > 1 ? ": usa ← y → para cambiar de foto" : ""));
-    var initial = el("div", "initial", (c.servicio || "?").trim().charAt(0).toUpperCase());
-    photo.appendChild(initial);
-    var img = null;
-    if (photos.length) {
-      img = document.createElement("img");
-      img.alt = c.servicio || "";
-      img.draggable = false;
-      img.decoding = "async";
-      img.referrerPolicy = "no-referrer";
-      img.onload = function () { img.style.opacity = 1; initial.style.display = "none"; };
-      img.onerror = function () { img.style.opacity = 0; initial.style.display = ""; };
-      img.src = photos[0];
-      photo.appendChild(img);
-    }
+    photo.setAttribute("aria-roledescription", "carrusel");
+    photo.setAttribute("aria-label", "Fotos" + (n > 1 ? ": usa ← y → para cambiar de foto" : ""));
+    var track = el("div", "track");
+    var slides = [];
+    photos.forEach(function (src, i) {
+      var sl = el("div", "slide");
+      var im = document.createElement("img");
+      im.alt = (c.servicio || "Foto") + " · " + (i + 1) + " de " + n;
+      im.draggable = false;
+      im.decoding = "async";
+      im.referrerPolicy = "no-referrer";
+      im.onload = function () { sl.classList.add("ready"); };
+      im.onerror = function () { sl.classList.add("err"); };
+      sl.appendChild(im);
+      track.appendChild(sl);
+      slides.push({ el: sl, img: im, src: src });
+    });
+    if (!n) photo.appendChild(el("div", "initial", (c.servicio || "?").trim().charAt(0).toUpperCase()));
+    photo.appendChild(track);
     photo.appendChild(el("div", "scrim"));
-    photo.appendChild(el("div", "handle"));
     var counter = el("div", "counter");
     counter.setAttribute("aria-live", "polite");
-    if (photos.length > 1) photo.appendChild(counter);
+    if (n > 1) photo.appendChild(counter);
     var dots = el("div", "dots");
-    if (photos.length > 1 && photos.length <= 8) photos.forEach(function (_, i) { dots.appendChild(el("i", i === 0 ? "on" : "")); });
+    if (n > 1 && n <= 8) photos.forEach(function (_, i) { dots.appendChild(el("i", i === 0 ? "on" : "")); });
     photo.appendChild(dots);
-    if (photos.length) {
+    if (n) {
       var exp = el("button", "expand");
       exp.type = "button";
-      exp.setAttribute("aria-label", "Ampliar foto");
+      exp.setAttribute("aria-label", "Ver foto en pantalla completa");
       exp.innerHTML = svg("expand");
-      exp.addEventListener("click", function (e) { e.stopPropagation(); openLightbox(photos, idx); });
+      exp.addEventListener("click", function (e) {
+        e.stopPropagation();
+        openLightbox(photos, idx, function (last) { goTo(last, true); });
+      });
       photo.appendChild(exp);
     }
     scroller.appendChild(photo);
 
-    // Sellos de decisión (fuera de la galería para que se vean aunque el panel la cubra)
     var stampOk = el("div", "stamp ok", "ACEPTAR");
     var stampNo = el("div", "stamp no", "DESCARTAR");
     card.appendChild(stampOk);
     card.appendChild(stampNo);
 
-    function updCounter() { counter.textContent = (idx + 1) + " de " + photos.length; }
-    updCounter();
-    function show(i) {
-      if (photos.length < 2) return;
-      idx = (i + photos.length) % photos.length;
-      img.style.opacity = 0;
-      img.src = photos[idx];
-      updCounter();
+    function load(i) {
+      for (var j = i - 1; j <= i + 2; j++) {
+        var s = slides[j];
+        if (s && !s.img.getAttribute("src")) {
+          s.img.src = s.src;
+          s.el.style.setProperty("--bg", 'url("' + s.src + '")');
+        }
+      }
+    }
+    function current() {
+      var w = track.clientWidth || 1;
+      return Math.max(0, Math.min(n - 1, Math.round(track.scrollLeft / w)));
+    }
+    function upd() {
+      counter.textContent = (idx + 1) + " de " + n;
       Array.prototype.forEach.call(dots.children, function (d, j) { d.className = j === idx ? "on" : ""; });
-      var pre = new Image(); pre.src = photos[(idx + 1) % photos.length];
     }
+    function goTo(i, instant) {
+      if (n < 2) return;
+      i = Math.max(0, Math.min(n - 1, i));
+      track.scrollTo({ left: i * track.clientWidth, behavior: instant ? "auto" : "smooth" });
+      idx = i; upd(); load(i);
+    }
+    function show(i) { if (n > 1) goTo((i + n) % n); }
+    track.addEventListener("scroll", function () {
+      var i = current();
+      if (i !== idx) { idx = i; upd(); }
+      load(i);
+    }, { passive: true });
+    upd();
+    load(0);
 
-    // ---- Panel de información (deslizar a los lados = decidir) ----
+    // Arrastre con mouse (en táctil el desplazamiento es nativo).
+    var md = null, suppressTap = false;
+    track.addEventListener("pointerdown", function (e) {
+      if (e.pointerType !== "mouse" || e.button > 0 || n < 2) return;
+      md = { x: e.clientX, sl: track.scrollLeft, moved: false };
+      track.style.scrollSnapType = "none";
+      try { track.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    track.addEventListener("pointermove", function (e) {
+      if (!md) return;
+      var dx = e.clientX - md.x;
+      if (Math.abs(dx) > 5) md.moved = true;
+      track.scrollLeft = md.sl - dx;
+    });
+    function mouseEnd(e) {
+      if (!md) return;
+      var dx = e.clientX - md.x, w = track.clientWidth || 1;
+      var base = Math.round(md.sl / w);
+      track.style.scrollSnapType = "";
+      suppressTap = md.moved;
+      md = null;
+      goTo(base + (dx < -40 ? 1 : dx > 40 ? -1 : 0));
+    }
+    track.addEventListener("pointerup", mouseEnd);
+    track.addEventListener("pointercancel", mouseEnd);
+    // Tocar la foto la amplía o la reduce.
+    track.addEventListener("click", function () {
+      if (suppressTap) { suppressTap = false; return; }
+      setExpanded(!card.classList.contains("expanded"));
+    });
+
+    /* ---------- Panel de información ---------- */
     var sheet = el("div", "sheet");
-    sheet.appendChild(el("div", "grip"));
-    sheet.appendChild(el("h2", "title", c.servicio || "Sin título"));
-    var places = c.lugares && c.lugares.length ? c.lugares : (c.lugar ? [c.lugar] : []);
-    if (places.length) {
-      var loc = el("div", "loc");
-      loc.innerHTML = svg("pin");
-      loc.appendChild(el("span", null, places.join(" · ")));
-      sheet.appendChild(loc);
-    }
+    var grip = el("button", "grip");
+    grip.type = "button";
+    grip.setAttribute("aria-label", "Ampliar o reducir la foto");
+    grip.addEventListener("click", function () { setExpanded(!card.classList.contains("expanded")); });
+    sheet.appendChild(grip);
 
+    var headRow = el("div", "head-row");
+    var headTxt = el("div", "head-txt");
+    headTxt.appendChild(el("h2", "title", c.servicio || "Sin título"));
+    var sub = [];
+    if (n) sub.push(n + (n === 1 ? " foto" : " fotos"));
+    if (c.anuncios && c.anuncios.length) sub.push(c.anuncios.length + (c.anuncios.length === 1 ? " anuncio" : " anuncios"));
+    if (sub.length) headTxt.appendChild(el("div", "subline", sub.join(" · ")));
+    headRow.appendChild(headTxt);
+    if (c.telefono && waLink(c.telefono)) headRow.appendChild(waAnchor(c, "wa-fab"));
+    sheet.appendChild(headRow);
+
+    var places = c.lugares && c.lugares.length ? c.lugares : (c.lugar ? [c.lugar] : []);
     var chips = el("div", "chips");
     function chip(cls, icon, text, extra) {
       var ch = el("span", "chip " + cls);
@@ -625,6 +750,32 @@ a.row:active{opacity:.7}
     if (tiempo) chip("time", "clock", tiempo);
     if (c.calificacion != null) chip("star", "star", Number(c.calificacion).toFixed(1), c.resenas != null ? " (" + c.resenas + ")" : "");
     if (chips.children.length) sheet.appendChild(chips);
+
+    if (places.length) {
+      var pl = el("div", "places");
+      places.forEach(function (p) {
+        var ch = el("span", "place");
+        ch.innerHTML = svg("pin");
+        ch.appendChild(el("span", null, p));
+        pl.appendChild(ch);
+      });
+      sheet.appendChild(pl);
+    }
+
+    if (c.telefono || c.link) {
+      var cta = el("div", "cta");
+      if (c.telefono && waLink(c.telefono)) cta.appendChild(waAnchor(c, "btn wa", "WhatsApp"));
+      if (c.link) {
+        var pa = el("a", "btn ghost");
+        pa.href = /^[a-z]+:/i.test(c.link) ? c.link : "https://" + c.link;
+        pa.target = "_blank";
+        pa.rel = "noopener noreferrer";
+        pa.innerHTML = svg("ext");
+        pa.appendChild(el("span", null, "Ver perfil"));
+        cta.appendChild(pa);
+      }
+      sheet.appendChild(cta);
+    }
 
     if (c.descripcion) {
       var sec = el("div", "sec");
@@ -643,66 +794,73 @@ a.row:active{opacity:.7}
       sheet.appendChild(sec);
     }
 
-    function addRow(icon, k, v, attrs) {
-      var row = el("div", "row");
-      row.innerHTML = svg(icon, "ico2");
-      row.appendChild(el("span", "k", k));
-      var val = el("span", "v", v);
-      Object.keys(attrs || {}).forEach(function (a) { val.setAttribute(a, attrs[a]); });
-      row.appendChild(val);
-      row.insertAdjacentHTML("beforeend", svg("right", "go"));
-      sheet.appendChild(row);
-      return row;
+    if (c.telefono) {
+      var wl = waLink(c.telefono);
+      var tr = el(wl ? "a" : "div", "row");
+      if (wl) { tr.href = wl; tr.target = "_blank"; tr.rel = "noopener noreferrer"; tr.classList.add("wa-row"); }
+      tr.innerHTML = svg(wl ? "whatsapp" : "phone", "ico2");
+      tr.appendChild(el("span", "k", "Teléfono"));
+      var tv = el("span", "v", telPretty(c.telefono));
+      tv.setAttribute("data-tel", c.telefono);
+      tv.setAttribute("translate", "no");
+      tr.appendChild(tv);
+      tr.insertAdjacentHTML("beforeend", svg("right", "go"));
+      sheet.appendChild(tr);
     }
-    // Teléfono como texto, con su formato +52 intacto (data-tel queda listo para WhatsApp).
-    if (c.telefono) addRow("phone", "Teléfono", c.telefono, { "data-tel": c.telefono, translate: "no" });
-
     var det = c.detalles || {};
     Object.keys(det).forEach(function (k) {
       var ico = /experi/i.test(k) ? "cap" : /modal/i.test(k) ? "laptop" : /disponib|horario|dias|días/i.test(k) ? "calendar" : "info";
-      addRow(ico, k, det[k]);
+      var row = el("div", "row");
+      row.innerHTML = svg(ico, "ico2");
+      row.appendChild(el("span", "k", k));
+      row.appendChild(el("span", "v", det[k]));
+      sheet.appendChild(row);
     });
 
-    if (c.link) {
-      var a = el("a", "row");
-      var href = /^[a-z]+:/i.test(c.link) ? c.link : "https://" + c.link;
-      a.href = href;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.innerHTML = svg("ext", "ico2");
-      a.appendChild(el("span", "k", "Perfil"));
-      var host = c.link;
-      try { host = new URL(href).hostname.replace(/^www\./, ""); } catch (e) {}
-      a.appendChild(el("span", "v", host));
-      a.insertAdjacentHTML("beforeend", svg("right", "go"));
-      sheet.appendChild(a);
-    }
-
-    // Anuncios del perfil (desplegable)
+    // Anuncios del perfil
     if (c.anuncios && c.anuncios.length) {
       var ads = el("details", "sec ads");
       var sum = el("summary", "sec-head");
       sum.innerHTML = svg("megaphone", "ico2");
-      sum.appendChild(el("span", "t", "Anuncios (" + c.anuncios.length + ")"));
+      sum.appendChild(el("span", "t", "Anuncios"));
+      sum.appendChild(el("span", "count-pill", String(c.anuncios.length)));
       sum.insertAdjacentHTML("beforeend", svg("up", "chev"));
       ads.appendChild(sum);
       ads.addEventListener("toggle", updateFade);
       c.anuncios.forEach(function (ad) {
         var box = el("div", "ad");
-        box.appendChild(el("h4", null, ad.titulo || "Anuncio sin título"));
+        var top = el("div", "ad-top");
+        top.appendChild(el("h4", null, ad.titulo || "Anuncio sin título"));
+        var src = String(ad.fuenteDescripcion || "").toLowerCase();
+        if (src) top.appendChild(el("span", "badge " + (src === "vista_previa" ? "preview" : "full"),
+          src === "vista_previa" ? "Vista previa" : src === "anuncio" ? "Anuncio" : ad.fuenteDescripcion));
+        box.appendChild(top);
         var meta = el("div", "ad-meta");
         if (ad.lugar) { meta.insertAdjacentHTML("beforeend", svg("pin")); meta.appendChild(el("span", null, ad.lugar)); }
-        var src = String(ad.fuenteDescripcion || "").toLowerCase();
-        if (src) meta.appendChild(el("span", "badge " + (src === "vista_previa" ? "preview" : "full"),
-          src === "vista_previa" ? "Vista previa" : src === "anuncio" ? "Anuncio" : ad.fuenteDescripcion));
+        meta.insertAdjacentHTML("beforeend", svg("coins"));
+        meta.appendChild(el("span", null, priceText(blank(ad.precio) ? "???" : ad.precio)));
+        meta.insertAdjacentHTML("beforeend", svg("clock"));
+        meta.appendChild(el("span", null, blank(ad.tiempo) ? "1 hora" : ad.tiempo));
         box.appendChild(meta);
         if (ad.descripcion) box.appendChild(el("p", null, ad.descripcion));
-        var info = el("div", "ad-meta");
-        info.insertAdjacentHTML("beforeend", svg("coins"));
-        info.appendChild(el("span", null, priceText(blank(ad.precio) ? "???" : ad.precio)));
-        info.insertAdjacentHTML("beforeend", svg("clock"));
-        info.appendChild(el("span", null, blank(ad.tiempo) ? "1 hora" : ad.tiempo));
-        box.appendChild(info);
+        var fi = (ad.fotoIdx || []).filter(function (i) { return i >= 0 && i < n; });
+        if (fi.length) {
+          var strip = el("div", "ad-thumbs");
+          fi.slice(0, 4).forEach(function (pi, k) {
+            var tb = el("button", "ad-th");
+            tb.type = "button";
+            tb.setAttribute("aria-label", "Ver foto " + (pi + 1) + " de " + n);
+            var ti = document.createElement("img");
+            ti.alt = "";
+            ti.loading = "lazy";
+            ti.src = photos[pi];
+            tb.appendChild(ti);
+            if (k === 3 && fi.length > 4) tb.appendChild(el("span", "more", "+" + (fi.length - 4)));
+            tb.addEventListener("click", function () { openLightbox(photos, pi, function (last) { goTo(last, true); }); });
+            strip.appendChild(tb);
+          });
+          box.appendChild(strip);
+        }
         if (ad.link) {
           var al = el("a", "ad-link");
           al.href = /^[a-z]+:/i.test(ad.link) ? ad.link : "https://" + ad.link;
@@ -722,60 +880,72 @@ a.row:active{opacity:.7}
     card.appendChild(fade);
     function updateFade() {
       requestAnimationFrame(function () {
-        var end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 6;
+        var end = card.classList.contains("expanded") || scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 6;
         fade.style.opacity = end ? 0 : 1;
       });
     }
     scroller.addEventListener("scroll", updateFade, { passive: true });
     updateFade();
 
+    /* ---------- Foto ampliada (bajar la foto / subir el panel) ---------- */
+    function setExpanded(on) {
+      card.classList.toggle("expanded", on);
+      photo.style.transition = "";
+      photo.style.height = "";
+      if (on) scroller.scrollTop = 0;
+      grip.setAttribute("aria-expanded", on ? "true" : "false");
+      // Mantiene la foto actual centrada tras el cambio de tamaño.
+      setTimeout(function () { goTo(idx, true); }, 400);
+      updateFade();
+    }
+    var ts = null;
+    scroller.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) { ts = null; return; }
+      var t = e.touches[0];
+      ts = { x: t.clientX, y: t.clientY, st: scroller.scrollTop, h: photo.offsetHeight, mode: null, dy: 0 };
+    }, { passive: true });
+    scroller.addEventListener("touchmove", function (e) {
+      if (!ts || e.touches.length !== 1) return;
+      var t = e.touches[0], dx = t.clientX - ts.x, dy = t.clientY - ts.y;
+      if (!ts.mode) {
+        if (!dx && !dy) return;
+        var expanded = card.classList.contains("expanded");
+        if (Math.abs(dx) >= Math.abs(dy)) ts.mode = "none";
+        else if (!expanded && ts.st <= 0 && dy > 0) ts.mode = "resize";
+        else if (expanded) ts.mode = "resize";
+        else ts.mode = "none";
+        if (ts.mode === "resize") photo.style.transition = "none";
+      }
+      if (ts.mode !== "resize") return;
+      if (e.cancelable) e.preventDefault();
+      var min = scroller.clientHeight * 0.58, max = scroller.clientHeight - 92;
+      photo.style.height = Math.max(min - 40, Math.min(max + 30, ts.h + dy)) + "px";
+      ts.dy = dy;
+    }, { passive: false });
+    scroller.addEventListener("touchend", function () {
+      if (!ts) return;
+      if (ts.mode === "resize") {
+        var wasExpanded = card.classList.contains("expanded");
+        setExpanded(wasExpanded ? ts.dy > -60 : ts.dy > 60);
+      }
+      ts = null;
+    });
+    scroller.addEventListener("touchcancel", function () { if (ts && ts.mode === "resize") setExpanded(card.classList.contains("expanded")); ts = null; });
+    scroller.addEventListener("wheel", function (e) {
+      var expanded = card.classList.contains("expanded");
+      if (!expanded && scroller.scrollTop <= 0 && e.deltaY < -25) { setExpanded(true); e.preventDefault(); }
+      else if (expanded && e.deltaY > 10) { setExpanded(false); e.preventDefault(); }
+    }, { passive: false });
+
     card._c = c;
     card._photo = photo;
-    card._img = img;
     card._sheet = sheet;
     card._stamps = [stampOk, stampNo];
     card._show = show;
     card._idx = function () { return idx; };
     card._photos = photos;
-    attachGallery(card);
     if (interactive) attachDecision(card);
     return card;
-  }
-
-  /* Galería: deslizar horizontalmente o tocar los lados cambia de foto. No toca las decisiones. */
-  function attachGallery(card) {
-    var photo = card._photo, img = card._img;
-    var sx = 0, sy = 0, dx = 0, dy = 0, active = false, moved = false;
-    photo.addEventListener("pointerdown", function (e) {
-      if (e.button > 0 || (e.target.closest && e.target.closest("button"))) return;
-      active = true; moved = false;
-      sx = e.clientX; sy = e.clientY; dx = dy = 0;
-    });
-    photo.addEventListener("pointermove", function (e) {
-      if (!active) return;
-      dx = e.clientX - sx; dy = e.clientY - sy;
-      if (!moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-        moved = true;
-        try { photo.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-      if (moved && img && card._photos.length > 1) {
-        img.style.transition = "none";
-        img.style.transform = "translateX(" + dx * 0.5 + "px)";
-      }
-    });
-    function end(e, cancelled) {
-      if (!active) return;
-      active = false;
-      if (img) { img.style.transition = "transform .2s ease, opacity .25s"; img.style.transform = ""; }
-      if (cancelled) return;
-      if (moved) { if (Math.abs(dx) > 40) card._show(card._idx() + (dx < 0 ? 1 : -1)); return; }
-      if (Math.abs(dy) < 8 && Math.abs(dx) < 8) {
-        var r = photo.getBoundingClientRect();
-        card._show(card._idx() + (e.clientX < r.left + r.width / 3 ? -1 : 1));
-      }
-    }
-    photo.addEventListener("pointerup", function (e) { end(e, false); });
-    photo.addEventListener("pointercancel", function (e) { end(e, true); });
   }
 
   /* Decisión: deslizar a los lados sobre el panel de información. El scroll vertical sigue libre. */
@@ -803,6 +973,7 @@ a.row:active{opacity:.7}
     }
     zone.addEventListener("pointerdown", function (e) {
       if (busy || card !== topCard || e.button > 0) return;
+      if (e.target.closest && e.target.closest(".ad-thumbs")) return;
       active = true; moved = false;
       sx = e.clientX; sy = e.clientY; dx = dy = 0; t0 = performance.now();
     });
@@ -830,7 +1001,6 @@ a.row:active{opacity:.7}
     }
     zone.addEventListener("pointerup", function (e) { end(e, false); });
     zone.addEventListener("pointercancel", function (e) { end(e, true); });
-    // Un arrastre no debe abrir enlaces ni desplegables.
     zone.addEventListener("click", function (e) { if (suppress) { e.preventDefault(); e.stopPropagation(); } }, true);
   }
 
@@ -936,8 +1106,8 @@ a.row:active{opacity:.7}
     $("btnOk").disabled = $("btnNo").disabled = !rest.length;
     $("btnUndo").disabled = !canUndo();
     if (!cards.length) {
-      stack.appendChild(emptyState("upload", "Sin tarjetas", "Sube tu archivo de Excel (.xlsx), JSON o ZIP para empezar. Las fotos que incluya se cargan automáticamente.",
-        [{ icon: "upload", label: "Cargar archivo", primary: true, fn: function () { $("file").click(); } }]));
+      stack.appendChild(emptyState("upload", "Sin tarjetas", "Importa la base de anunciantes (.zip) para empezar. Cada perfil se convierte en una tarjeta con su galería de fotos.",
+        [{ icon: "upload", label: "Importar base (.zip)", primary: true, fn: function () { $("file").click(); } }]));
       return;
     }
     if (!rest.length) {
@@ -996,10 +1166,16 @@ a.row:active{opacity:.7}
       var info = el("div");
       info.appendChild(el("div", "it", c.servicio || "Sin título"));
       var pl = c.lugares && c.lugares.length ? c.lugares.join(", ") : c.lugar;
-      if (pl) info.appendChild(el("div", "im", (c.telefono ? c.telefono + " · " : "") + pl));
+      if (pl) info.appendChild(el("div", "im", (c.telefono ? telPretty(c.telefono) + " · " : "") + pl));
       if (!blank(c.precio)) info.appendChild(el("div", "ip", money(c.precio) + (c.tiempo ? " · " + c.tiempo : "")));
       it.appendChild(info);
       var acts = el("div", "ia");
+      if (c.telefono && waLink(c.telefono)) {
+        var wa = waAnchor(c, "ib wa");
+        wa.title = "WhatsApp";
+        wa.addEventListener("click", function (e) { e.stopPropagation(); });
+        acts.appendChild(wa);
+      }
       var sw = el("button", "ib");
       sw.type = "button";
       sw.title = v === "ok" ? "Mover a rechazadas" : "Mover a aceptadas";
@@ -1047,31 +1223,96 @@ a.row:active{opacity:.7}
   $("dNo").addEventListener("click", function () { var c = detailCard; closeDetail(); setDecision(c.id, "no"); });
   $("dPend").addEventListener("click", function () { var c = detailCard; closeDetail(); setDecision(c.id, null); });
 
-  /* ---------- Visor de fotos ---------- */
-  var lb = $("lightbox"), lbImg = $("lbImg"), lbList = [], lbIdx = 0, lbX = null;
-  function lbShow(i) {
-    lbIdx = (i + lbList.length) % lbList.length;
-    lbImg.src = lbList[lbIdx];
-    $("lbCount").textContent = lbList.length > 1 ? (lbIdx + 1) + " de " + lbList.length : "";
+  /* ---------- Visor a pantalla completa (carrusel) ---------- */
+  var lb = $("lightbox"), lbTrack = $("lbTrack"), lbList = [], lbSlides = [], lbIdx = 0, lbOnClose = null;
+  function lbLoad(i) {
+    for (var j = i - 1; j <= i + 2; j++) {
+      var im = lbSlides[j];
+      if (im && !im.getAttribute("src")) im.src = lbList[j];
+    }
   }
-  function openLightbox(photos, i) {
+  function lbCount() { $("lbCount").textContent = lbList.length > 1 ? (lbIdx + 1) + " de " + lbList.length : ""; }
+  function lbShow(i, instant) {
+    var n = lbList.length;
+    if (!n) return;
+    i = (i + n) % n;
+    lbTrack.scrollTo({ left: i * lbTrack.clientWidth, behavior: instant ? "auto" : "smooth" });
+    lbIdx = i; lbCount(); lbLoad(i);
+  }
+  lbTrack.addEventListener("scroll", function () {
+    var w = lbTrack.clientWidth || 1, i = Math.max(0, Math.min(lbList.length - 1, Math.round(lbTrack.scrollLeft / w)));
+    if (i !== lbIdx) { lbIdx = i; lbCount(); }
+    lbLoad(i);
+  }, { passive: true });
+  function openLightbox(photos, i, onClose) {
     if (!photos.length) return;
     lbList = photos;
+    lbOnClose = onClose || null;
+    lbTrack.innerHTML = "";
+    lbSlides = photos.map(function (src, k) {
+      var sl = el("div", "lb-slide");
+      var im = document.createElement("img");
+      im.alt = "Foto " + (k + 1) + " de " + photos.length;
+      im.draggable = false;
+      im.decoding = "async";
+      im.referrerPolicy = "no-referrer";
+      sl.appendChild(im);
+      lbTrack.appendChild(sl);
+      return im;
+    });
     $("lbPrev").hidden = $("lbNext").hidden = photos.length < 2;
-    lbShow(i || 0);
+    lb.classList.remove("fill");
     lb.hidden = false;
+    document.body.classList.add("lb-open");
+    requestAnimationFrame(function () { lbShow(i || 0, true); });
   }
-  function closeLightbox() { lb.hidden = true; lbImg.removeAttribute("src"); }
-  lb.addEventListener("click", function (e) { if (e.target === lb) closeLightbox(); });
+  function closeLightbox() {
+    if (lb.hidden) return;
+    lb.hidden = true;
+    document.body.classList.remove("lb-open");
+    var cb = lbOnClose, last = lbIdx;
+    lbOnClose = null;
+    lbTrack.innerHTML = "";
+    lbSlides = [];
+    if (cb) cb(last);
+  }
   $("lbClose").addEventListener("click", closeLightbox);
   $("lbPrev").addEventListener("click", function () { lbShow(lbIdx - 1); });
   $("lbNext").addEventListener("click", function () { lbShow(lbIdx + 1); });
-  lb.addEventListener("pointerdown", function (e) { lbX = e.clientX; });
-  lb.addEventListener("pointerup", function (e) {
-    if (lbX == null) return;
-    var d = e.clientX - lbX; lbX = null;
-    if (lbList.length > 1 && Math.abs(d) > 50) lbShow(lbIdx + (d < 0 ? 1 : -1));
+  // Doble toque: alterna entre ver la foto completa y llenar toda la pantalla.
+  var lbLastTap = 0;
+  lbTrack.addEventListener("click", function () {
+    var now = Date.now();
+    if (now - lbLastTap < 320) { lb.classList.toggle("fill"); lbLastTap = 0; }
+    else lbLastTap = now;
   });
+  // Deslizar hacia abajo cierra el visor.
+  var lbT = null;
+  lb.addEventListener("touchstart", function (e) { if (e.touches.length === 1) lbT = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+  lb.addEventListener("touchend", function (e) {
+    if (!lbT) return;
+    var t = e.changedTouches[0], dx = t.clientX - lbT.x, dy = t.clientY - lbT.y;
+    lbT = null;
+    if (dy > 110 && Math.abs(dx) < 70) closeLightbox();
+  });
+  // Arrastre con mouse en escritorio.
+  var lbMd = null;
+  lbTrack.addEventListener("pointerdown", function (e) {
+    if (e.pointerType !== "mouse" || e.button > 0) return;
+    lbMd = { x: e.clientX, sl: lbTrack.scrollLeft };
+    lbTrack.style.scrollSnapType = "none";
+    try { lbTrack.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  lbTrack.addEventListener("pointermove", function (e) { if (lbMd) lbTrack.scrollLeft = lbMd.sl - (e.clientX - lbMd.x); });
+  function lbMouseEnd(e) {
+    if (!lbMd) return;
+    var dx = e.clientX - lbMd.x, base = Math.round(lbMd.sl / (lbTrack.clientWidth || 1));
+    lbTrack.style.scrollSnapType = "";
+    lbMd = null;
+    lbShow(Math.max(0, Math.min(lbList.length - 1, base + (dx < -40 ? 1 : dx > 40 ? -1 : 0))));
+  }
+  lbTrack.addEventListener("pointerup", lbMouseEnd);
+  lbTrack.addEventListener("pointercancel", lbMouseEnd);
 
   /* ---------- Avisos ---------- */
   var toastTimer = null;
@@ -1274,17 +1515,30 @@ a.row:active{opacity:.7}
           var dir = pp.replace(/[^/]*$/, ""), data;
           try { data = JSON.parse(new TextDecoder("utf-8").decode(z.get(pp)).replace(/^\ufeff/, "")); } catch (e) { skipped++; return; }
           if (!data || typeof data !== "object" || Array.isArray(data)) { skipped++; return; }
+          // Galería principal: arreglo "fotos" del perfil (rutas relativas a su carpeta).
+          var blobs = [], urls = [], kept = {};
+          function rel(r) { return String(r).trim().replace(/\\/g, "/").replace(/^\.\//, ""); }
+          (Array.isArray(data.fotos) ? data.fotos : []).forEach(function (ref) {
+            if (blank(ref)) return;
+            if (isUrl(ref)) { urls.push(String(ref).trim()); return; }
+            var r = rel(ref);
+            if (kept[r] != null) return;
+            var bytes = z.get(dir + r), ext = (r.split(".").pop() || "").toLowerCase();
+            if (!bytes) return;
+            kept[r] = blobs.length;
+            blobs.push(new Blob([bytes], { type: MIME[ext] || "image/jpeg" }));
+          });
+          // Cada anuncio guarda qué fotos de la galería le pertenecen.
+          (Array.isArray(data.anuncios) ? data.anuncios : []).forEach(function (ad) {
+            if (!ad || !Array.isArray(ad.fotos)) return;
+            var seen = {};
+            ad.fotoIdx = ad.fotos.map(function (r) { return kept[rel(r)]; })
+              .filter(function (i) { return i != null && !seen[i] && (seen[i] = 1); });
+          });
           var c = fromRecord(data);
           if (blank(c.id)) c.id = dir.split("/").slice(-2)[0];
           if (!c.servicio && !c.descripcion) c.servicio = c.telefono || String(c.id);
-          var blobs = [];
-          c.fotos = (c.fotos || []).filter(function (ref) {
-            if (isUrl(ref)) return true;
-            var path = dir + String(ref).replace(/\\/g, "/").replace(/^\.\//, "");
-            var bytes = z.get(path), ext = (path.split(".").pop() || "").toLowerCase();
-            if (bytes) blobs.push(new Blob([bytes], { type: MIME[ext] || "image/jpeg" }));
-            return false;
-          });
+          c.fotos = urls;
           if (blobs.length) c._blobs = blobs;
           out.push(c);
         });
@@ -1415,7 +1669,7 @@ a.row:active{opacity:.7}
       front = null;
       view = "pend";
       render();
-      var msg = cards.length + " tarjeta(s) cargada(s) · " + withPhoto + " con foto";
+      var msg = cards.some(isProfile) ? cards.length + " perfil(es) importado(s) · " + withPhoto + " con fotos" : cards.length + " tarjeta(s) cargada(s) · " + withPhoto + " con foto";
       if (!saved) msg += " (no se pudo guardar en este navegador)";
       if (result.skipped) msg += " · " + result.skipped + " perfil(es) con JSON inválido omitido(s)";
       toast(msg, false, 4000);
@@ -1426,7 +1680,7 @@ a.row:active{opacity:.7}
   function showHint(delay) {
     if (lsGet(KEYS.hint, false)) return;
     lsSet(KEYS.hint, true);
-    setTimeout(function () { toast("Desliza la información → para aceptar o ← para descartar. Desliza la foto para ver más fotos.", false, 5500); }, delay || 600);
+    setTimeout(function () { toast("Desliza las fotos para recorrerlas · Toca o baja la foto para ampliarla · Desliza la información → para aceptar o ← para descartar.", false, 5500); }, delay || 600);
   }
 
   /* ---------- Exportar ---------- */
