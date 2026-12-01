@@ -84,17 +84,23 @@ svg{display:block}
 .card.back{transform:translateY(12px) scale(.95);opacity:.7;pointer-events:none;transition:transform .3s,opacity .3s}
 .scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .scroller::-webkit-scrollbar{display:none}
-.photo{position:sticky;top:0;height:58%;min-height:240px;overflow:hidden;z-index:0;transition:height .38s cubic-bezier(.2,.8,.2,1)}
-.card.expanded .photo{height:calc(100% - 92px)}
+@property --xp{syntax:"<number>";inherits:true;initial-value:0}
+.photo{--xp:0;position:sticky;top:0;height:58%;min-height:240px;overflow:hidden;z-index:0;
+  transition:height .55s cubic-bezier(.22,.9,.25,1),--xp .55s cubic-bezier(.22,.9,.25,1)}
+.card.expanded .photo{--xp:1;height:calc(100% - 92px)}
+.sheet{transition:border-radius .55s cubic-bezier(.22,.9,.25,1),box-shadow .55s}
+.card.expanded .sheet{box-shadow:0 -14px 34px rgba(0,0,0,.18)}
 .card.expanded .scroller{overflow-y:hidden}
 .track{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;cursor:grab}
 .track::-webkit-scrollbar{display:none}
 .slide{position:relative;flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;overflow:hidden}
-.slide::before{content:"";position:absolute;inset:-40px;background:var(--bg) center/cover no-repeat;filter:blur(28px) brightness(.7);opacity:0;transition:opacity .35s}
-.card.expanded .slide::before{opacity:1}
-.slide img{position:relative;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s;-webkit-user-drag:none;user-select:none;pointer-events:none}
-.slide.ready img{opacity:1}
-.card.expanded .slide img{object-fit:contain}
+.slide::before{content:"";position:absolute;inset:-40px;background:var(--bg) center/cover no-repeat;filter:blur(28px) brightness(.7);opacity:var(--xp)}
+.slide .pics{position:absolute;inset:0;opacity:0;transition:opacity .3s}
+.slide.ready .pics{opacity:1}
+.slide img{position:absolute;inset:0;display:block;width:100%;height:100%;-webkit-user-drag:none;user-select:none;pointer-events:none}
+/* Fundido entre la foto recortada (normal) y la foto completa (ampliada), sin saltos */
+.slide img.c{object-fit:cover;opacity:calc(1 - var(--xp));transform:scale(calc(1 + var(--xp) * .04))}
+.slide img.f{object-fit:contain;opacity:var(--xp);transform:scale(calc(.97 + var(--xp) * .03))}
 .photo .initial{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-family:var(--head);font-size:96px;font-weight:700;text-shadow:0 6px 24px rgba(0,0,0,.18)}
 .photo .scrim{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 22%,transparent 66%,rgba(0,0,0,.30))}
 .handle{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.92);z-index:2;pointer-events:none}
@@ -614,16 +620,27 @@ body.lb-open{touch-action:none}
     var slides = [];
     photos.forEach(function (src, i) {
       var sl = el("div", "slide");
+      var pics = el("div", "pics");
       var im = document.createElement("img");
+      im.className = "c";
       im.alt = (c.servicio || "Foto") + " · " + (i + 1) + " de " + n;
       im.draggable = false;
       im.decoding = "async";
       im.referrerPolicy = "no-referrer";
       im.onload = function () { sl.classList.add("ready"); };
       im.onerror = function () { sl.classList.add("err"); };
-      sl.appendChild(im);
+      var fit = document.createElement("img");
+      fit.className = "f";
+      fit.alt = "";
+      fit.setAttribute("aria-hidden", "true");
+      fit.draggable = false;
+      fit.decoding = "async";
+      fit.referrerPolicy = "no-referrer";
+      pics.appendChild(im);
+      pics.appendChild(fit);
+      sl.appendChild(pics);
       track.appendChild(sl);
-      slides.push({ el: sl, img: im, src: src });
+      slides.push({ el: sl, img: im, fit: fit, src: src });
     });
     if (!n) photo.appendChild(el("div", "initial", (c.servicio || "?").trim().charAt(0).toUpperCase()));
     photo.appendChild(track);
@@ -657,6 +674,7 @@ body.lb-open{touch-action:none}
         var s = slides[j];
         if (s && !s.img.getAttribute("src")) {
           s.img.src = s.src;
+          s.fit.src = s.src;
           s.el.style.setProperty("--bg", 'url("' + s.src + '")');
         }
       }
@@ -888,21 +906,35 @@ body.lb-open{touch-action:none}
     updateFade();
 
     /* ---------- Foto ampliada (bajar la foto / subir el panel) ---------- */
+    function bounds() { var H = scroller.clientHeight; return { min: Math.max(240, H * 0.58), max: H - 92 }; }
     function setExpanded(on) {
-      card.classList.toggle("expanded", on);
-      photo.style.transition = "";
-      photo.style.height = "";
-      if (on) scroller.scrollTop = 0;
-      grip.setAttribute("aria-expanded", on ? "true" : "false");
-      // Mantiene la foto actual centrada tras el cambio de tamaño.
-      setTimeout(function () { goTo(idx, true); }, 400);
-      updateFade();
+      var go = function () {
+        card.classList.toggle("expanded", on);
+        // Al quitar los estilos en línea, la transición CSS anima desde la posición del dedo hasta el destino.
+        photo.style.transition = "";
+        photo.style.height = "";
+        photo.style.removeProperty("--xp");
+        grip.setAttribute("aria-expanded", on ? "true" : "false");
+        updateFade();
+      };
+      if (on && scroller.scrollTop > 0) {
+        scroller.scrollTo({ top: 0, behavior: "smooth" });
+        setTimeout(go, 260);
+      } else go();
+    }
+    function dragTo(h) {
+      var b = bounds();
+      // Resistencia elástica al pasar los límites.
+      if (h > b.max) h = b.max + (h - b.max) * 0.25;
+      if (h < b.min) h = b.min - (b.min - h) * 0.25;
+      photo.style.height = h + "px";
+      photo.style.setProperty("--xp", Math.max(0, Math.min(1, (h - b.min) / (b.max - b.min))).toFixed(3));
     }
     var ts = null;
     scroller.addEventListener("touchstart", function (e) {
       if (e.touches.length !== 1) { ts = null; return; }
       var t = e.touches[0];
-      ts = { x: t.clientX, y: t.clientY, st: scroller.scrollTop, h: photo.offsetHeight, mode: null, dy: 0 };
+      ts = { x: t.clientX, y: t.clientY, st: scroller.scrollTop, h: photo.offsetHeight, mode: null, dy: 0, ly: t.clientY, lt: performance.now(), v: 0 };
     }, { passive: true });
     scroller.addEventListener("touchmove", function (e) {
       if (!ts || e.touches.length !== 1) return;
@@ -914,27 +946,34 @@ body.lb-open{touch-action:none}
         else if (!expanded && ts.st <= 0 && dy > 0) ts.mode = "resize";
         else if (expanded) ts.mode = "resize";
         else ts.mode = "none";
-        if (ts.mode === "resize") photo.style.transition = "none";
+        if (ts.mode === "resize") { ts.h = photo.getBoundingClientRect().height; photo.style.transition = "none"; }
       }
       if (ts.mode !== "resize") return;
       if (e.cancelable) e.preventDefault();
-      var min = scroller.clientHeight * 0.58, max = scroller.clientHeight - 92;
-      photo.style.height = Math.max(min - 40, Math.min(max + 30, ts.h + dy)) + "px";
+      var now = performance.now();
+      ts.v = (t.clientY - ts.ly) / Math.max(now - ts.lt, 1); // px/ms
+      ts.ly = t.clientY; ts.lt = now;
       ts.dy = dy;
+      dragTo(ts.h + dy);
     }, { passive: false });
     scroller.addEventListener("touchend", function () {
       if (!ts) return;
       if (ts.mode === "resize") {
-        var wasExpanded = card.classList.contains("expanded");
-        setExpanded(wasExpanded ? ts.dy > -60 : ts.dy > 60);
+        var b = bounds(), h = photo.getBoundingClientRect().height;
+        var p = (h - b.min) / (b.max - b.min);
+        // Un gesto rápido decide la dirección; si es lento, gana la mitad del recorrido.
+        var on = Math.abs(ts.v) > 0.45 ? ts.v > 0 : p > 0.5;
+        setExpanded(on);
       }
       ts = null;
     });
     scroller.addEventListener("touchcancel", function () { if (ts && ts.mode === "resize") setExpanded(card.classList.contains("expanded")); ts = null; });
+    var wheelLock = 0;
     scroller.addEventListener("wheel", function (e) {
-      var expanded = card.classList.contains("expanded");
-      if (!expanded && scroller.scrollTop <= 0 && e.deltaY < -25) { setExpanded(true); e.preventDefault(); }
-      else if (expanded && e.deltaY > 10) { setExpanded(false); e.preventDefault(); }
+      var expanded = card.classList.contains("expanded"), now = Date.now();
+      if (now < wheelLock) { if (expanded || scroller.scrollTop <= 0) e.preventDefault(); return; }
+      if (!expanded && scroller.scrollTop <= 0 && e.deltaY < -25) { setExpanded(true); wheelLock = now + 600; e.preventDefault(); }
+      else if (expanded && e.deltaY > 10) { setExpanded(false); wheelLock = now + 600; e.preventDefault(); }
     }, { passive: false });
 
     card._c = c;
