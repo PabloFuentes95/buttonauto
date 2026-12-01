@@ -214,13 +214,13 @@ a.row:active{opacity:.7}
     </button>
     <button type="button" class="gear" id="gearBtn" aria-label="Opciones" aria-haspopup="true" aria-expanded="false"><span data-icon="gear"></span></button>
     <div class="menu" id="menu" role="menu" hidden>
-      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar Excel</button>
+      <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Cargar Excel o JSON</button>
       <button type="button" role="menuitem" id="mExport"><span data-icon="download"></span>Exportar resultados (CSV)</button>
       <hr>
       <button type="button" role="menuitem" id="mReset" class="danger"><span data-icon="undo"></span>Reiniciar decisiones</button>
       <button type="button" role="menuitem" id="mSample" class="danger"><span data-icon="trash"></span>Borrar todo</button>
     </div>
-    <input type="file" id="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <input type="file" id="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   </header>
 
   <main class="main">
@@ -258,7 +258,9 @@ a.row:active{opacity:.7}
   "use strict";
 
   /* =========================================================
-     Sube un Excel (.xlsx) con ⚙ → Cargar Excel.
+     Sube un Excel (.xlsx) o un JSON con ⚙ → Cargar Excel o JSON.
+     JSON: lista de objetos {id, foto|fotos, servicio, lugar, descripcion,
+     precio, tiempo, link, ...}; la foto puede ser una URL o data:image/...;base64.
      Columnas reconocidas (con o sin acentos): Fotografía, Servicio, Lugar,
      Descripción, Precio, Tiempo, Link, Calificación, Reseñas.
      Cualquier otra columna se muestra como un renglón de detalle.
@@ -507,6 +509,7 @@ a.row:active{opacity:.7}
       img.alt = c.servicio || "";
       img.draggable = false;
       img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
       img.onload = function () { img.style.opacity = 1; initial.style.display = "none"; };
       img.onerror = function () { img.style.opacity = 0; initial.style.display = ""; };
       img.src = photos[0];
@@ -789,8 +792,8 @@ a.row:active{opacity:.7}
     $("btnOk").disabled = $("btnNo").disabled = !rest.length;
     $("btnUndo").disabled = !canUndo();
     if (!cards.length) {
-      stack.appendChild(emptyState("upload", "Sin tarjetas", "Sube tu archivo de Excel (.xlsx) para empezar. Las fotos insertadas en cada fila se cargan automáticamente.",
-        [{ icon: "upload", label: "Cargar Excel", primary: true, fn: function () { $("file").click(); } }]));
+      stack.appendChild(emptyState("upload", "Sin tarjetas", "Sube tu archivo de Excel (.xlsx) o JSON para empezar. Las fotos que incluya se cargan automáticamente.",
+        [{ icon: "upload", label: "Cargar archivo", primary: true, fn: function () { $("file").click(); } }]));
       return;
     }
     if (!rest.length) {
@@ -819,6 +822,7 @@ a.row:active{opacity:.7}
       var im = document.createElement("img");
       im.alt = "";
       im.onerror = function () { im.remove(); };
+      im.referrerPolicy = "no-referrer";
       im.src = resolvePhoto(f);
       t.appendChild(im);
     }
@@ -1123,6 +1127,17 @@ a.row:active{opacity:.7}
     return idb.clear().catch(function () {});
   }
 
+  function isDataUrl(ref) { return /^data:image\//i.test(ref); }
+  function dataUrlToBlob(u) {
+    try {
+      var m = /^data:([^;,]+)((?:;[^;,]*)*?)(;base64)?,(.*)$/i.exec(String(u).replace(/\s+/g, ""));
+      if (!m) return null;
+      var bin = m[3] ? atob(m[4]) : decodeURIComponent(m[4]);
+      var arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: m[1] });
+    } catch (e) { return null; }
+  }
   function isUrl(ref) { return /^(https?:|data:|blob:)/i.test(ref) || /^\/\//.test(ref); }
 
   $("file").addEventListener("change", function () {
@@ -1140,12 +1155,14 @@ a.row:active{opacity:.7}
       // Procesa las fotos de cada fila una por una (reduce su tamaño y las guarda en el navegador).
       return result.cards.reduce(function (p, c, ci) {
         return p.then(function () {
-          var blobs = result.images[c._row] || [];
+          var refs = (c.fotos || []).filter(isUrl);
+          // Las fotos incrustadas como data:image/... se pasan a archivos guardados en el navegador.
+          var blobs = (result.images[c._row] || []).concat(refs.filter(isDataUrl).map(dataUrlToBlob).filter(Boolean));
           var keys = [];
-          var urls = (c.fotos || []).filter(isUrl);
+          var urls = refs.filter(function (r) { return !isDataUrl(r); });
           return blobs.reduce(function (q, blob, bi) {
             return q.then(function () {
-              return shrink(blob).catch(function () { return blob; }).then(function (small) {
+              return (blob.size > 400000 ? shrink(blob) : Promise.resolve(blob)).catch(function () { return blob; }).then(function (small) {
                 var key = "x" + tag + "-" + ci + "-" + bi;
                 setPhoto(key, small);
                 keys.push(key);
