@@ -280,7 +280,7 @@ body.lb-open{touch-action:none}
     <button type="button" class="gear" id="gearBtn" aria-label="Opciones" aria-haspopup="true" aria-expanded="false"><span data-icon="gear"></span></button>
     <div class="menu" id="menu" role="menu" hidden>
       <button type="button" role="menuitem" id="mLoad"><span data-icon="upload"></span>Importar base (.zip)</button>
-      <button type="button" role="menuitem" id="mExport"><span data-icon="download"></span>Exportar resultados (CSV)</button>
+      <button type="button" role="menuitem" id="mExport"><span data-icon="download"></span>Exportar reporte (PDF)</button>
       <hr>
       <button type="button" role="menuitem" id="mReset" class="danger"><span data-icon="undo"></span>Reiniciar decisiones</button>
       <button type="button" role="menuitem" id="mSample" class="danger"><span data-icon="trash"></span>Borrar todo</button>
@@ -1150,9 +1150,9 @@ body.lb-open{touch-action:none}
       return;
     }
     if (!rest.length) {
-      stack.appendChild(emptyState("check", "¡Terminaste!", "Ya revisaste todas las tarjetas. Consulta tus aceptadas o exporta los resultados.",
+      stack.appendChild(emptyState("check", "¡Terminaste!", "Ya revisaste todas las tarjetas. Consulta tus aceptadas o descarga el reporte en PDF.",
         [{ icon: "heart", label: "Ver aceptadas", primary: true, fn: function () { view = "ok"; render(); } },
-         { icon: "download", label: "Exportar", fn: exportCSV }]));
+         { icon: "download", label: "Exportar PDF", fn: exportPDF }]));
       return;
     }
     if (rest[1]) {
@@ -1722,27 +1722,318 @@ body.lb-open{touch-action:none}
     setTimeout(function () { toast("Desliza las fotos para recorrerlas · Toca o baja la foto para ampliarla · Desliza la información → para aceptar o ← para descartar.", false, 5500); }, delay || 600);
   }
 
-  /* ---------- Exportar ---------- */
-  function exportCSV() {
-    var label = { ok: "Aceptada", no: "Rechazada" };
-    var detKeys = [];
-    cards.forEach(function (c) { Object.keys(c.detalles || {}).forEach(function (k) { if (detKeys.indexOf(k) < 0) detKeys.push(k); }); });
-    var head = ["Decisión", "ID", "Servicio", "Teléfono", "Lugar", "Precio", "Tiempo", "Calificación", "Reseñas", "Descripción", "Link", "Fotografía"].concat(detKeys);
-    var rows = cards.map(function (c) {
-      return [label[dec[c.id]] || "Pendiente", c.id, c.servicio, c.telefono, c.lugares && c.lugares.length ? c.lugares.join(", ") : c.lugar, c.precio, c.tiempo, c.calificacion, c.resenas, c.descripcion, c.link, (c.fotos || []).filter(function (f) { return !/^data:/i.test(f); }).join(", ")]
-        .concat(detKeys.map(function (k) { return (c.detalles || {})[k]; }));
+  /* ---------- Exportar PDF ---------- */
+  var JSPDF_URL = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+  function ensureJsPDF() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+    return loadScript(JSPDF_URL).catch(function () {
+      throw new Error("No se pudo cargar el generador de PDF (se necesita internet).");
     });
-    var csv = [head].concat(rows).map(function (r) {
-      return r.map(function (v) { v = v == null ? "" : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(",");
-    }).join("\r\n");
-    var blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "tarjetas-resultados.csv";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toast("Resultados exportados");
+  }
+  var PDF_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+  function pdfText(s) {
+    // Las fuentes estándar del PDF solo cubren Latin-1: se quitan emojis y símbolos raros.
+    return String(s == null ? "" : s).normalize("NFC").split("").filter(function (ch) {
+      return ch.charCodeAt(0) <= 255 || PDF_EXTRA.indexOf(ch) >= 0;
+    }).join("").replace(/[ \t]+/g, " ").trim();
+  }
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function loadImg(src) {
+    return new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () { res(im.naturalWidth ? im : null); };
+      im.onerror = function () { res(null); };
+      im.src = src;
+    });
+  }
+  // Recorta la foto como "cover" con esquinas redondeadas y la devuelve en JPEG.
+  function cropCover(im, wmm, hmm, rmm, bg) {
+    var k = 7, W = Math.round(wmm * k), H = Math.round(hmm * k), r = rmm * k;
+    var cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    var g = cv.getContext("2d");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.save();
+    g.beginPath();
+    g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r);
+    g.closePath(); g.clip();
+    var s = Math.max(W / im.naturalWidth, H / im.naturalHeight), dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+    g.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    g.restore();
+    return cv.toDataURL("image/jpeg", 0.86);
+  }
+  // Celdas del collage según cuántas fotos haya (x, y, w, h en mm).
+  function collageCells(n, x, y, w, h, gap) {
+    var big = w * 0.6, side = w - big - gap;
+    if (n <= 1) return [[x, y, w, h]];
+    if (n === 2) { var hw = (w - gap) / 2; return [[x, y, hw, h], [x + hw + gap, y, hw, h]]; }
+    if (n === 3) { var h2 = (h - gap) / 2; return [[x, y, big, h], [x + big + gap, y, side, h2], [x + big + gap, y + h2 + gap, side, h2]]; }
+    if (n === 4) { var h3 = (h - 2 * gap) / 3, sx = x + big + gap; return [[x, y, big, h], [sx, y, side, h3], [sx, y + h3 + gap, side, h3], [sx, y + 2 * (h3 + gap), side, h3]]; }
+    var cw = (side - gap) / 2, ch = (h - gap) / 2, rx = x + big + gap;
+    return [[x, y, big, h], [rx, y, cw, ch], [rx + cw + gap, y, cw, ch], [rx, y + ch + gap, cw, ch], [rx + cw + gap, y + ch + gap, cw, ch]];
+  }
+
+  function exportPDF() {
+    var ok = cards.filter(function (c) { return dec[c.id] === "ok"; });
+    var no = cards.filter(function (c) { return dec[c.id] === "no"; });
+    var pend = cards.length - ok.length - no.length;
+    if (!ok.length && !no.length) { toast("Aún no hay anunciantes aceptados ni rechazados para exportar.", true, 3500); return; }
+    toast("Preparando PDF…", false, 60000);
+
+    ensureJsPDF().then(function () {
+      var doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+      var PW = 210, PH = 297, M = 12;
+      var INK = [28, 27, 34], MUTED = [111, 107, 120], ACC = [215, 25, 61], OKC = [22, 163, 74], WA = [37, 211, 102];
+      var BG = [253, 244, 247], LINE = [239, 228, 234];
+      var today = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+      var first = true;
+      function page() { if (!first) doc.addPage(); first = false; }
+      function fill(c) { doc.setFillColor(c[0], c[1], c[2]); }
+      function color(c) { doc.setTextColor(c[0], c[1], c[2]); }
+      function font(style, size) { doc.setFont("helvetica", style); doc.setFontSize(size); }
+      function alpha(a) { doc.setGState(new doc.GState({ opacity: a })); }
+      function fitLines(text, w, max) {
+        var lines = doc.splitTextToSize(pdfText(text), w);
+        if (lines.length > max) {
+          lines = lines.slice(0, max);
+          var last = lines[max - 1];
+          while (last && doc.getTextWidth(last + "…") > w) last = last.slice(0, -1);
+          lines[max - 1] = last.replace(/\s+$/, "") + "…";
+        }
+        return lines;
+      }
+      function chip(x, y, label, bg, fg, opts) {
+        opts = opts || {};
+        font(opts.bold ? "bold" : "normal", opts.size || 9.5);
+        var t = pdfText(label), w = doc.getTextWidth(t) + 8, h = 7.4;
+        fill(bg);
+        if (opts.outline) { doc.setDrawColor(opts.outline[0], opts.outline[1], opts.outline[2]); doc.setLineWidth(0.3); doc.roundedRect(x, y, w, h, 3.7, 3.7, "FD"); }
+        else doc.roundedRect(x, y, w, h, 3.7, 3.7, "F");
+        color(fg);
+        doc.text(t, x + 4, y + h / 2, { baseline: "middle" });
+        if (opts.url) doc.link(x, y, w, h, { url: opts.url });
+        return w;
+      }
+      function decor(c1, a1) {
+        alpha(a1);
+        fill(c1);
+        doc.circle(PW - 10, 30, 70, "F");
+        doc.circle(20, PH - 20, 55, "F");
+        doc.circle(PW - 40, PH - 70, 18, "F");
+        alpha(1);
+      }
+      function footer(label) {
+        font("normal", 8); color(MUTED);
+        doc.text(pdfText("Reporte de anunciantes · " + today + (label ? " · " + label : "")), M, PH - 6);
+      }
+
+      /* Portada */
+      page();
+      fill(INK); doc.rect(0, 0, PW, PH, "F");
+      decor(ACC, 0.22);
+      font("bold", 11); color([249, 168, 195]);
+      doc.text("BASE DE ANUNCIANTES", M + 6, 70);
+      font("bold", 40); doc.setTextColor(255, 255, 255);
+      doc.text("Reporte de", M + 6, 90);
+      doc.text("anunciantes", M + 6, 106);
+      font("normal", 13); doc.setTextColor(220, 214, 226);
+      doc.text(pdfText(today), M + 6, 120);
+      var stats = [["Aceptados", ok.length, OKC], ["Rechazados", no.length, ACC], ["Pendientes", pend, [120, 113, 134]]];
+      stats.forEach(function (st, i) {
+        var bx = M + 6 + i * 60, by = 150;
+        alpha(0.14); doc.setFillColor(255, 255, 255); doc.roundedRect(bx, by, 54, 40, 5, 5, "F"); alpha(1);
+        fill(st[2]); doc.roundedRect(bx, by, 4, 40, 2, 2, "F");
+        font("bold", 30); doc.setTextColor(255, 255, 255);
+        doc.text(String(st[1]), bx + 11, by + 19);
+        font("normal", 11); doc.setTextColor(220, 214, 226);
+        doc.text(st[0], bx + 11, by + 30);
+      });
+      font("normal", 10); doc.setTextColor(190, 182, 200);
+      var note = "Primero se muestran los anunciantes aceptados y después los rechazados. Cada hoja reúne la información del anunciante y un collage de sus fotos.";
+      if (pend) note += " Los " + pend + " pendientes no se incluyen.";
+      doc.text(doc.splitTextToSize(pdfText(note), PW - 2 * (M + 6)), M + 6, 215);
+
+      var total = ok.length + no.length, done = 0;
+      function section(list, status) {
+        if (!list.length) return Promise.resolve();
+        var C = status === "ok" ? OKC : ACC;
+        /* Hoja divisoria */
+        page();
+        fill(C); doc.rect(0, 0, PW, PH, "F");
+        decor([255, 255, 255], 0.12);
+        font("bold", 12); doc.setTextColor(255, 255, 255);
+        doc.text(status === "ok" ? "SECCIÓN 1" : "SECCIÓN 2", M + 6, 120);
+        font("bold", 52);
+        doc.text(status === "ok" ? "Aceptados" : "Rechazados", M + 6, 142);
+        font("normal", 16);
+        doc.text(list.length + (list.length === 1 ? " anunciante" : " anunciantes"), M + 6, 156);
+        alpha(0.85); doc.setLineWidth(1.2); doc.setDrawColor(255, 255, 255); doc.line(M + 6, 166, M + 46, 166); alpha(1);
+
+        return list.reduce(function (p, c, i) {
+          return p.then(function () {
+            done++;
+            toast("Generando PDF… " + done + " de " + total, false, 60000);
+            return profilePage(c, status, i + 1, list.length);
+          });
+        }, Promise.resolve());
+      }
+
+      function profilePage(c, status, num, of) {
+        var C = status === "ok" ? OKC : ACC;
+        var label = status === "ok" ? "ACEPTADO" : "RECHAZADO";
+        var photos = (c.fotos || []).map(resolvePhoto);
+        var pick = shuffle(photos).slice(0, 5); // 5 fotos al azar, sin el orden de la app
+        return Promise.all(pick.map(loadImg)).then(function (imgs) {
+          imgs = imgs.filter(Boolean);
+          page();
+          fill(BG); doc.rect(0, 0, PW, PH, "F");
+          // Franja superior
+          fill(C); doc.rect(0, 0, PW, 11, "F");
+          font("bold", 9); doc.setTextColor(255, 255, 255);
+          doc.text(label, M, 7.2);
+          doc.text(pdfText((status === "ok" ? "Aceptados" : "Rechazados") + " · " + num + " de " + of), PW - M, 7.2, { align: "right" });
+
+          // Collage
+          var cx = M, cy = 16, cw = PW - 2 * M, chh = 122;
+          var cells = collageCells(imgs.length, cx, cy, cw, chh, 2.6);
+          if (imgs.length) {
+            imgs.forEach(function (im, k) {
+              var cell = cells[k];
+              doc.addImage(cropCover(im, cell[2], cell[3], 4.5, "rgb(253,244,247)"), "JPEG", cell[0], cell[1], cell[2], cell[3]);
+            });
+          } else {
+            fill(ACC); doc.roundedRect(cx, cy, cw, chh, 5, 5, "F");
+            font("bold", 90); doc.setTextColor(255, 255, 255);
+            doc.text(pdfText((c.servicio || "?").charAt(0).toUpperCase()), cx + cw / 2, cy + chh / 2, { align: "center", baseline: "middle" });
+          }
+          if (photos.length > imgs.length && imgs.length) {
+            var more = "+" + (photos.length - imgs.length) + " fotos";
+            font("bold", 9);
+            var mw = doc.getTextWidth(more) + 8, last = cells[imgs.length - 1];
+            alpha(0.72); fill(INK); doc.roundedRect(last[0] + last[2] - mw - 3, last[1] + last[3] - 10, mw, 7, 3.5, 3.5, "F"); alpha(1);
+            doc.setTextColor(255, 255, 255);
+            doc.text(more, last[0] + last[2] - mw / 2 - 3, last[1] + last[3] - 6.5, { align: "center", baseline: "middle" });
+          }
+
+          // Panel de información
+          var px = M, py = 143, pw = PW - 2 * M, ph = PH - py - 12, ix = px + 8, iw = pw - 16;
+          doc.setFillColor(255, 255, 255); doc.roundedRect(px, py, pw, ph, 6, 6, "F");
+          fill(C); doc.roundedRect(px, py, 2.4, ph, 1.2, 1.2, "F");
+          var y = py + 8;
+          // Sello de estado
+          font("bold", 9);
+          var sw = doc.getTextWidth(label) + 10;
+          doc.setDrawColor(C[0], C[1], C[2]); doc.setLineWidth(0.6);
+          doc.roundedRect(px + pw - 8 - sw, y - 1, sw, 8, 2, 2, "S");
+          color(C); doc.text(label, px + pw - 8 - sw / 2, y + 3, { align: "center", baseline: "middle" });
+          // Nombre
+          font("bold", 24); color(INK);
+          var nameLines = fitLines(c.servicio || "Sin nombre", iw - sw - 6, 2);
+          doc.text(nameLines, ix, y + 6);
+          y += 6 + (nameLines.length - 1) * 9.5 + 6;
+          var sub = [];
+          if (photos.length) sub.push(photos.length + (photos.length === 1 ? " foto" : " fotos"));
+          if (c.anuncios && c.anuncios.length) sub.push(c.anuncios.length + (c.anuncios.length === 1 ? " anuncio" : " anuncios"));
+          if (c.id) sub.push("ID " + c.id);
+          font("normal", 9.5); color(MUTED);
+          doc.text(pdfText(sub.join("  ·  ")), ix, y);
+          y += 5;
+
+          // Etiquetas: precio, tiempo y WhatsApp
+          var profile = isProfile(c);
+          var precio = blank(c.precio) ? (profile ? "???" : "") : priceText(c.precio);
+          var tiempo = blank(c.tiempo) ? (profile ? "1 hora" : "") : c.tiempo;
+          var x = ix;
+          if (precio) x += chip(x, y, "Precio: " + precio, [253, 227, 234], ACC, { bold: true }) + 3;
+          if (tiempo) x += chip(x, y, "Tiempo: " + tiempo, [248, 235, 245], INK) + 3;
+          if (c.telefono) {
+            var wl = waLink(c.telefono);
+            x += chip(x, y, "WhatsApp " + telPretty(c.telefono), wl ? WA : [240, 240, 240], wl ? [255, 255, 255] : INK, { bold: true, url: wl }) + 3;
+          }
+          y += 12;
+
+          // Municipios
+          var places = c.lugares && c.lugares.length ? c.lugares : (c.lugar ? [c.lugar] : []);
+          if (places.length) {
+            font("bold", 7.5); color(MUTED); doc.text("MUNICIPIOS", ix, y); y += 2.5;
+            x = ix;
+            places.forEach(function (pl) {
+              font("normal", 9);
+              var w = doc.getTextWidth(pdfText(pl)) + 8;
+              if (x + w > ix + iw) { x = ix; y += 9; }
+              x += chip(x, y, pl, [255, 255, 255], INK, { outline: LINE, size: 9 }) + 2.5;
+            });
+            y += 12;
+          }
+
+          // Descripción
+          if (c.descripcion) {
+            font("bold", 7.5); color(MUTED); doc.text("DESCRIPCIÓN", ix, y); y += 4.5;
+            font("normal", 10); color(INK);
+            var dl = fitLines(c.descripcion, iw, 6);
+            doc.text(dl, ix, y, { lineHeightFactor: 1.35 });
+            y += dl.length * 4.75 + 2.5;
+          }
+
+          // Enlace al perfil
+          if (c.link) {
+            var href = /^[a-z]+:/i.test(c.link) ? c.link : "https://" + c.link, host = c.link;
+            try { host = new URL(href).hostname.replace(/^www\./, ""); } catch (e) {}
+            font("bold", 9.5); color(ACC);
+            doc.textWithLink(pdfText("Ver perfil en " + host + "  ›"), ix, y + 1, { url: href });
+            y += 7;
+          }
+
+          // Anuncios
+          var ads = c.anuncios || [];
+          var bottom = py + ph - 6;
+          if (ads.length && y < bottom - 12) {
+            doc.setDrawColor(LINE[0], LINE[1], LINE[2]); doc.setLineWidth(0.3); doc.line(ix, y - 1, ix + iw, y - 1);
+            y += 4;
+            font("bold", 7.5); color(MUTED); doc.text("ANUNCIOS (" + ads.length + ")", ix, y); y += 5;
+            var shown = 0;
+            for (var a = 0; a < ads.length; a++) {
+              if (y > bottom - (a < ads.length - 1 ? 9 : 4)) break;
+              var ad = ads[a];
+              var src = String(ad.fuenteDescripcion || "").toLowerCase();
+              var tag = src === "vista_previa" ? "Vista previa" : src === "anuncio" ? "Anuncio" : "";
+              var meta = [ad.lugar, tag].filter(Boolean).join(" · ");
+              font("normal", 8); var mw2 = meta ? doc.getTextWidth(pdfText(meta)) + 4 : 0;
+              fill(C); doc.circle(ix + 1, y - 1.1, 0.8, "F");
+              font("bold", 8.5); color(INK);
+              var tl = fitLines(ad.titulo || "Anuncio", iw - 5 - mw2, 1)[0];
+              if (ad.link) doc.textWithLink(tl, ix + 4, y, { url: /^[a-z]+:/i.test(ad.link) ? ad.link : "https://" + ad.link });
+              else doc.text(tl, ix + 4, y);
+              if (meta) { font("normal", 8); color(src === "vista_previa" ? [180, 83, 9] : MUTED); doc.text(pdfText(meta), ix + iw, y, { align: "right" }); }
+              y += 5;
+              shown++;
+            }
+            if (shown < ads.length) {
+              font("normal", 8); color(MUTED);
+              doc.text("+" + (ads.length - shown) + " anuncios más (ver perfil)", ix + 4, y);
+            }
+          }
+          footer(pdfText(c.servicio || ""));
+        });
+      }
+
+      return section(ok, "ok").then(function () { return section(no, "no"); }).then(function () {
+        // Números de página
+        var n = doc.getNumberOfPages();
+        for (var i = 2; i <= n; i++) {
+          doc.setPage(i);
+          font("normal", 8); doc.setTextColor(150, 144, 160);
+          doc.text(i + " / " + n, PW - M, PH - 6, { align: "right" });
+        }
+        var d = new Date(), stamp = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+        doc.save("reporte-anunciantes-" + stamp + ".pdf");
+        toast("PDF listo · " + ok.length + " aceptados y " + no.length + " rechazados", false, 4000);
+      });
+    }).catch(function (err) { toast((err && err.message) || "No se pudo generar el PDF.", true, 5000); });
   }
 
   /* ---------- Menú ---------- */
@@ -1751,7 +2042,7 @@ body.lb-open{touch-action:none}
   gear.addEventListener("click", function (e) { e.stopPropagation(); setMenu(menu.hidden); });
   document.addEventListener("click", function (e) { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
   $("mLoad").addEventListener("click", function () { setMenu(false); $("file").click(); });
-  $("mExport").addEventListener("click", function () { setMenu(false); exportCSV(); });
+  $("mExport").addEventListener("click", function () { setMenu(false); exportPDF(); });
   $("mReset").addEventListener("click", function () {
     setMenu(false);
     if (!confirm("¿Borrar todas las decisiones guardadas en este navegador?")) return;
